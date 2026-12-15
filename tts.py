@@ -34,7 +34,7 @@ EDGE = {"svetlana": {"ru": "ru-RU-SvetlanaNeural", "en": "en-US-AvaMultilingualN
         "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"},
         "madhur": {"ru": "hi-IN-MadhurNeural", "en": "hi-IN-MadhurNeural"}}
 # Voice tweaks: the Indian voice is pitched up (high male voice); override with MADHUR_PITCH, e.g. "+15Hz"
-PROSODY = {"madhur": {"pitch": os.environ.get("MADHUR_PITCH", "+30Hz"), "rate": "+5%"}}
+PROSODY = {"madhur": {"pitch": os.environ.get("MADHUR_PITCH", "+15Hz"), "rate": "+5%"}}
 _loaded = {}
 
 _TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
