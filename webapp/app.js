@@ -30,7 +30,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { method: opts.method || (body ? "POST" : "GET"), headers, body, signal: opts.signal });
   if (r.status === 401) { lock("You are not on this bot's allowlist, or the session expired. Reopen the app from the bot."); throw new Error("unauthorized"); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  if (!r.ok) { const e = new Error(data.error || `HTTP ${r.status}`); e.data = data; e.status = r.status; throw e; }
   return data;
 }
 
@@ -118,6 +118,7 @@ function renderHome() {
   const chips = [["all", "All", all.length]];
   if (running) chips.push(["running", "⚡ Working", running]);
   const live = all.filter(s => s.live).length; if (live) chips.push(["live", "🟢 Open now", live]);
+  const desk = all.filter(s => s.source === "desktop").length; if (desk) chips.push(["desktop", "🖥 Desktop app", desk]);
   const term = all.filter(s => s.source === "terminal").length; if (term) chips.push(["terminal", "⌨ Terminal", term]);
   const pinned = all.filter(s => s.pinned).length; if (pinned) chips.push(["pinned", "📌 Pinned", pinned]);
   [...projects.entries()].sort((a, b) => b[1].t - a[1].t).forEach(([name, p]) => chips.push(["p:" + name, name, p.n]));
@@ -133,6 +134,7 @@ function renderHome() {
   if (S.filter === "running") list = list.filter(s => s.running || s.active);
   else if (S.filter === "live") list = list.filter(s => s.live);
   else if (S.filter === "terminal") list = list.filter(s => s.source === "terminal");
+  else if (S.filter === "desktop") list = list.filter(s => s.source === "desktop");
   else if (S.filter === "pinned") list = list.filter(s => s.pinned);
   else if (S.filter.startsWith("p:")) list = list.filter(s => s.project === S.filter.slice(2));
   if (q) list = list.filter(s => (s.title + " " + s.preview + " " + s.project + " " + (s.cwd || "")).toLowerCase().includes(q));
@@ -169,7 +171,7 @@ function rowEl(s) {
     <div class="avatar" style="${avatarStyle(s.project)}">${esc((s.project[0] || "?").toUpperCase())}${s.running || s.live ? `<span class="run${s.live && !s.running && !s.active ? " idle" : ""}"></span>` : ""}</div>
     <div class="body">
       <div class="l1">${s.pinned ? `<svg class="pin">${'<use href="#i-pin"/>'}</svg>` : ""}<span class="title">${esc(s.title)}</span><span class="time">${ago(s.updated)}</span></div>
-      <div class="l2">${where ? `<span class="tag live">${where}</span>` : ""}<span class="tag">${esc(s.project)}</span>${prev}${s.unread ? '<span class="unread"></span>' : ""}</div>
+      <div class="l2">${where ? `<span class="tag live">${where}</span>` : s.desktop ? `<span class="tag">🖥</span>` : ""}<span class="tag">${esc(s.project)}</span>${prev}${s.unread ? '<span class="unread"></span>' : ""}</div>
     </div>`;
   if (s.hidden) r.style.opacity = .55;
   longPress(r, () => chatActions(s), () => openChat(s.id));
@@ -371,8 +373,8 @@ function renderLiveBanner() {
   if (!c?.info?.live) { b.hidden = true; return; }
   const where = { terminal: "a terminal", desktop: "the Claude desktop app", sdk: "another app" }[c.info.live];
   b.hidden = false;
-  b.innerHTML = `<span class="live-dot${c.info.active ? "" : " idle"}"></span><span>Open in ${where} on this machine — updating live.
-    Messages sent here run separately; that window won't see them.</span>`;
+  b.innerHTML = `<span class="live-dot${c.info.active ? "" : " idle"}"></span><span>${c.info.active ? "Claude is working" : "Open"} in ${where} — this view updates live.
+    What you send here is saved to the same chat; that window shows it once you reopen the chat there.</span>`;
 }
 
 function renderChatHead() {
@@ -641,7 +643,7 @@ function updateComposer() {
 }
 function renderSuggest() {
   const box = $("#suggest"); box.innerHTML = "";
-  const c = S.chat; if (!c || c.running || input.value || S.attachments.length) return;
+  const c = S.chat; if (!c || c.running || c.info?.active || input.value || S.attachments.length) return;
   const list = c.items?.length ? ["Continue", "Summarize where we are", "What should we do next?", "Run the tests"]
     : ["Explain this project", "What changed recently? (git log)", "Find TODOs and bugs"];
   for (const s of list) { const b = el("button", "", esc(s)); b.onclick = () => { input.value = s; autosize(); updateComposer(); input.focus(); }; box.append(b); }
@@ -673,13 +675,33 @@ async function send() {
       startStream(0);
     } else {
       const wasRunning = c.running && S.stream;
-      const d = await api(`/api/sessions/${c.id}/send`, { body: { text, files } });
+      let d;
+      try { d = await api(`/api/sessions/${c.id}/send`, { body: { text, files } }); }
+      catch (e) {
+        if (e.message !== "open_elsewhere") throw e;
+        const where = e.data.where === "terminal" ? "a terminal" : "the Claude desktop app";
+        const msg = (e.data.busy ? `Claude is working on this chat in ${where} right now. ` : `This chat is open in ${where}. `) +
+          "That window won't show this message until you reopen the chat there. Send anyway?";
+        if (!(await confirmBox(msg))) { e.message = "cancelled"; throw e; }
+        d = await api(`/api/sessions/${c.id}/send`, { body: { text, files, force: true } });
+      }
       if (!wasRunning) startStream(d.seq);
     }
   } catch (e) {
+    if (e.message === "cancelled") {
+      $("#msgs").lastElementChild?.remove();
+      input.value = text; autosize(); S.attachments = sentAtt; renderAttachments(); updateComposer(); return;
+    }
     toast("Send failed: " + e.message); haptic("err");
     input.value = text; autosize(); S.attachments = sentAtt; renderAttachments(); updateComposer();
   }
+}
+
+function confirmBox(msg) {
+  return new Promise(res => {
+    if (tg?.showConfirm && tg.isVersionAtLeast?.("6.2")) { try { return tg.showConfirm(msg, ok => res(!!ok)); } catch {} }
+    res(window.confirm(msg));
+  });
 }
 
 /* ---------- attachments ---------- */

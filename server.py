@@ -291,6 +291,38 @@ def _index_file(path: str) -> dict:
 LIVE_DIR = os.path.expanduser("~/.claude/sessions")
 
 
+DESKTOP_DIR = os.path.expanduser(os.environ.get("CLAUDE_DESKTOP_SESSIONS",
+                                                "~/.config/Claude/claude-code-sessions"))
+_desk_cache: dict = {"t": 0.0, "by_cli": {}, "superseded": set()}
+
+
+def desktop_records() -> dict:
+    """What the Claude desktop app knows about its Code sessions (title, archived, model),
+    keyed by the CLI session id whose transcript we read. Refreshed every few seconds."""
+    if time.time() - _desk_cache["t"] < 3:
+        return _desk_cache
+    by_cli: dict[str, dict] = {}
+    superseded: set[str] = set()
+    for f in glob.glob(os.path.join(DESKTOP_DIR, "*", "*", "local_*.json")):
+        try:
+            with open(f) as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        cur = d.get("lastAssistantCliSessionId") or d.get("cliSessionId")
+        if not cur:
+            continue
+        rec = {"local_id": d.get("sessionId"), "title": d.get("title"),
+               "title_source": d.get("titleSource"), "archived": bool(d.get("isArchived")),
+               "model": d.get("model"), "effort": d.get("effort")}
+        by_cli[cur] = rec
+        first = d.get("cliSessionId")
+        if first and first != cur:
+            superseded.add(first)  # the desktop moved this chat to a newer transcript
+    _desk_cache.update(t=time.time(), by_cli=by_cli, superseded=superseded)
+    return _desk_cache
+
+
 def live_sessions() -> dict[str, dict]:
     """Claude Code processes open right now (terminal TUI, desktop app…), keyed by session id.
     Each registers ~/.claude/sessions/<pid>.json; we keep only ones whose process still runs
@@ -315,6 +347,7 @@ def live_sessions() -> dict[str, dict]:
         if prev and rank[prev["where"]] <= rank[where]:
             continue
         out[d.get("sessionId")] = {"pid": pid, "where": where, "name": d.get("name"),
+                                   "status": d.get("status"),
                                    "started": (d.get("startedAt") or 0) / 1000, "cwd": d.get("cwd")}
     return out
 
@@ -322,6 +355,7 @@ def live_sessions() -> dict[str, dict]:
 def list_sessions() -> list[dict]:
     files = glob.glob(os.path.join(PROJECTS_DIR, "*", "*.jsonl"))
     live = live_sessions()
+    desk = desktop_records()
     out = []
     seen = set()
     for path in files:
@@ -342,14 +376,16 @@ def list_sessions() -> list[dict]:
                 _index_cache[path] = (st.st_mtime, st.st_size, info)
         if info["count"] == 0 and info["id"] not in RUNNERS and info["id"] not in live:
             continue
-        if info["id"] in seen:
+        if info["id"] in seen or info["id"] in desk["superseded"]:
             continue
         seen.add(info["id"])
         meta = session_meta(info["id"])
+        drec = desk["by_cli"].get(info["id"]) or {}
+        lv = live.get(info["id"]) or {}
         r = RUNNERS.get(info["id"])
         out.append({
             "id": info["id"],
-            "title": _short(meta.get("title") or info["title"] or "Untitled", 120),
+            "title": _short(meta.get("title") or drec.get("title") or info["title"] or "Untitled", 120),
             "cwd": info["cwd"],
             "project": _project_name(info["cwd"]),
             "preview": _short(info["last"] or "", 160),
@@ -359,13 +395,17 @@ def list_sessions() -> list[dict]:
             "entry": info["entry"],
             "branch": info["git_branch"],
             "pinned": bool(meta.get("pinned")),
-            "hidden": bool(meta.get("hidden")),
+            # archive state follows the desktop app unless changed here
+            "hidden": bool(meta["hidden"]) if "hidden" in meta else bool(drec.get("archived")),
             "unread": bool(meta.get("unread")),
             "running": bool(r and r.running),
             "live": (live.get(info["id"]) or {}).get("where"),
             # a live TUI/desktop turn is in progress if its transcript was written very recently
-            "active": bool(info["id"] in live and time.time() - st.st_mtime < 12),
-            "source": ("terminal" if info["entry"] == "cli" else
+            "active": bool(lv and (lv.get("status") not in (None, "idle")
+                                   or time.time() - st.st_mtime < 12)),
+            "desktop": bool(drec),
+            "model": drec.get("model"),
+            "source": ("desktop" if drec else "terminal" if info["entry"] == "cli" else
                        "desktop" if (info["entry"] or "").endswith("desktop") else "app"),
             "path": path,
         })
@@ -519,6 +559,7 @@ class Runner:
         self.stopped = False
         self.started_at = 0.0
         self.title_hint = ""
+        self.model: str | None = None
 
     # events --------------------------------------------------------------
     def emit(self, ev: dict):
@@ -582,8 +623,8 @@ class Runner:
             cmd.append("--dangerously-skip-permissions")
         elif PERMISSION_MODE:
             cmd += ["--permission-mode", PERMISSION_MODE]
-        if CLAUDE_MODEL:
-            cmd += ["--model", CLAUDE_MODEL]
+        if self.model or CLAUDE_MODEL:
+            cmd += ["--model", self.model or CLAUDE_MODEL]
         cmd += (["--session-id", self.sid] if self.is_new else ["--resume", self.sid])
         cmd += ["--", text]
         # Drop anything a parent Claude/desktop session leaked into our env so the
@@ -931,7 +972,9 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "meta":
                     allowed = {k: data[k] for k in ("title", "pinned", "hidden", "unread") if k in data}
                     for k, v in list(allowed.items()):
-                        if v in (False, "", None):
+                        if k == "hidden":
+                            allowed[k] = bool(v)  # kept even when False: overrides desktop archive
+                        elif v in (False, "", None):
                             allowed[k] = None
                     update_meta(sid, **allowed)
                     return self.json({"ok": True})
@@ -1013,6 +1056,12 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             return self.err(400, "empty message")
         r = RUNNERS.get(sid)
+        lv = live_sessions().get(sid)
+        if lv and not data.get("force") and not (r and r.running):
+            # The chat is open in a terminal or the desktop app. That window keeps its own copy of
+            # the conversation, so it won't see this turn until the chat is reopened there.
+            return self.json({"error": "open_elsewhere", "where": lv["where"],
+                              "busy": lv.get("status") not in (None, "idle")}, 409)
         if r is None:
             path = find_session_file(sid)
             if not path:
@@ -1022,6 +1071,8 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.isdir(cwd):
                 return self.err(400, f"working directory is gone: {cwd}")
             r = get_runner(sid, cwd, is_new=False)
+            # keep the model the desktop app uses for this chat
+            r.model = (desktop_records()["by_cli"].get(sid) or {}).get("model")
         seq = len(r.events)
         r.submit(text)
         self.json({"ok": True, "seq": seq})
