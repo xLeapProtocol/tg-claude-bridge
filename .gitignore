@@ -19,3 +19,7 @@ __pycache__/
 .venv/
 .venv-stt/
 .idea/
+
+# Mini App runtime state
+.miniapp_state.json
+.uploads/
