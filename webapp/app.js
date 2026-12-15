@@ -58,6 +58,10 @@ const RU = {
   "Listening… just talk": "Говорите — я слушаю", "Listening…": "Слушаю…", "Claude is working…": "Claude работает…",
   "Muted": "Микрофон выключен", "Reading aloud is not supported here": "Озвучка не поддерживается в этом Telegram",
   "Read aloud: on": "Озвучка включена", "Read aloud: off": "Озвучка выключена",
+  "Audio": "Звук", "Microphone": "Микрофон", "Sound output": "Вывод звука", "System default": "Системный",
+  "Microphone {n}": "Микрофон {n}", "Output {n}": "Выход {n}", "Microphone changed": "Микрофон переключён", "Sound output changed": "Вывод звука переключён",
+  "This phone picks the sound output itself: connect headphones (wired or Bluetooth) and replies play there; disconnect them for the speaker.":
+    "Куда идёт звук, этот телефон решает сам: подключите наушники (проводные или Bluetooth) — ответы пойдут в них; отключите — в динамик.",
   "Nothing to stop": "Нечего останавливать", "Speaking… tap the circle to interrupt": "Говорю… нажмите на круг, чтобы прервать",
   "Could not read aloud: {e}": "Не удалось озвучить: {e}", "text-to-speech not installed": "озвучка не установлена на ПК",
   "speech synthesis failed": "ошибка синтеза речи",
@@ -956,7 +960,9 @@ const MIC = { stream: null, idleT: null, IDLE_MS: 5 * 60 * 1000 };
 async function getMic() {
   clearTimeout(MIC.idleT);
   if (MIC.stream && MIC.stream.getAudioTracks().some(t => t.readyState === "live")) return MIC.stream;
-  MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const micId = localStorage.getItem("micId");
+  MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    ...(micId ? { deviceId: { ideal: micId } } : {}) } });
   MIC.stream.getAudioTracks().forEach(t => t.addEventListener("ended", () => { if (MIC.stream?.getAudioTracks().every(x => x.readyState === "ended")) MIC.stream = null; }));
   return MIC.stream;
 }
@@ -1066,6 +1072,61 @@ CALL_AUDIO.addEventListener("playing", () => { if (CALL_AUDIO.src !== SILENT_WAV
 function stopSpeaking() { CALL.speakSeq = (CALL.speakSeq || 0) + 1; try { CALL_AUDIO.pause(); } catch {} CALL.speaking = false; }
 
 $("#btn-call").onclick = () => { haptic("medium"); unlockAudio(); startCall(); };
+/* Audio devices: the mic can be chosen almost everywhere; the output only where the WebView
+   supports setSinkId (some Android builds). Otherwise the phone routes sound itself. */
+const canPickOutput = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+async function applyOutput() {
+  const id = localStorage.getItem("outId");
+  if (canPickOutput && id) { try { await CALL_AUDIO.setSinkId(id); } catch { localStorage.removeItem("outId"); } }
+}
+function devLabel(d, i, kind) {
+  const l = d.label || "";
+  if (!l) return tr(kind === "in" ? "Microphone {n}" : "Output {n}", { n: i + 1 });
+  if (/^default$/i.test(d.deviceId) || /^default/i.test(l)) return tr("System default") + (l.replace(/^default\s*-?\s*/i, "") ? " · " + l.replace(/^default\s*-?\s*/i, "") : "");
+  return l;
+}
+async function devicePicker() {
+  const box = $("#call-pick");
+  if (!box.hidden) { box.hidden = true; return; }
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
+  const ins = devs.filter(d => d.kind === "audioinput"), outs = devs.filter(d => d.kind === "audiooutput");
+  const curIn = MIC.stream?.getAudioTracks()[0]?.getSettings?.().deviceId || localStorage.getItem("micId") || "default";
+  const curOut = CALL_AUDIO.sinkId || localStorage.getItem("outId") || "default";
+  box.innerHTML = "";
+  const section = (title, list, cur, kind, onPick) => {
+    box.append(el("div", "pk-h", esc(title)));
+    list.forEach((d, i) => {
+      const b = el("button", "pk" + (d.deviceId === cur ? " on" : ""), `<span>${esc(devLabel(d, i, kind))}</span>${d.deviceId === cur ? "<b>✓</b>" : ""}`);
+      b.onclick = async () => { haptic("sel"); await onPick(d.deviceId); box.hidden = true; };
+      box.append(b);
+    });
+  };
+  if (ins.length) section(tr("Microphone"), ins, curIn, "in", switchMic);
+  if (canPickOutput && outs.length > 1) section(tr("Sound output"), outs, curOut, "out", async id => {
+    localStorage.setItem("outId", id);
+    try { await CALL_AUDIO.setSinkId(id); toast(tr("Sound output changed")); } catch (e) { toast(e.message); }
+  });
+  else box.append(el("div", "pk-note", tr("This phone picks the sound output itself: connect headphones (wired or Bluetooth) and replies play there; disconnect them for the speaker.")));
+  box.hidden = false;
+}
+async function switchMic(id) {
+  localStorage.setItem("micId", id);
+  const wasCall = CALL.on;
+  if (wasCall) { const seg = CALL.seg; CALL.seg = null; if (seg) { seg.keep = false; try { seg.rec.stop(); } catch {} } }
+  MIC.stream?.getTracks().forEach(t => t.stop()); MIC.stream = null;
+  try {
+    const st = await getMic();
+    if (wasCall && CALL.on) {
+      CALL.stream = st;
+      const src = CALL.ctx.createMediaStreamSource(st); src.connect(CALL.an);
+      newSegment();
+    }
+    toast(tr("Microphone changed"));
+  } catch (e) { toast(tr("Microphone permission denied")); }
+}
+$("#call-dev").onclick = () => { haptic("sel"); devicePicker(); };
+
 $("#call-orb").onclick = () => { if (CALL.speaking) { stopSpeaking(); callState(); haptic("sel"); } };
 $("#call-end").onclick = () => endCall();
 $("#call-mute").onclick = () => { CALL.muted = !CALL.muted; if (CALL.muted) CALL.talking = false; haptic("sel"); callButtons(); callState(); };
@@ -1104,7 +1165,7 @@ async function startCall() {
     CALL.an = CALL.ctx.createAnalyser(); CALL.an.fftSize = 1024; src.connect(CALL.an);
   } catch { endCall(); return toast(tr("Recording isn't supported in this Telegram version")); }
   CALL.timer = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000); $("#call-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 500);
-  callButtons(); newSegment(); vadLoop(); callState();
+  applyOutput(); callButtons(); newSegment(); vadLoop(); callState();
 }
 
 function endCall() {
@@ -1116,7 +1177,7 @@ function endCall() {
   try { CALL.ctx?.close(); } catch {}
   try { CALL.wake?.release(); } catch {}
   stopSpeaking();
-  $("#call").hidden = true; updateBackButton(); haptic("medium");
+  $("#call").hidden = true; $("#call-pick").hidden = true; updateBackButton(); haptic("medium");
 }
 
 function callButtons() {

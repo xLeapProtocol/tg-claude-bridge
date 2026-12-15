@@ -35,6 +35,7 @@
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4.2-2 1.4a11 11 0 0 0 6.3 6.3l1.4-2 4.2 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="currentColor"/></symbol>
   <symbol id="i-micoff" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="13" width="5" height="7" rx="2" fill="currentColor"/><rect x="16" y="13" width="5" height="7" rx="2" fill="currentColor"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.5c.6 4.8 3.7 7.9 8.5 8.5-4.8.6-7.9 3.7-8.5 8.5-.6-4.8-3.7-7.9-8.5-8.5 4.8-.6 7.9-3.7 8.5-8.5z" fill="currentColor"/></symbol>
 </svg>
 
@@ -130,8 +131,10 @@
     <div class="call-state" id="call-state"></div>
     <div class="call-heard" id="call-heard"></div>
   </div>
+  <div class="call-pick" id="call-pick" hidden></div>
   <footer class="call-ctrl">
     <button class="cbtn" id="call-mute"><svg><use href="#i-mic"/></svg><span data-i18n>Mute</span></button>
+    <button class="cbtn" id="call-dev"><svg><use href="#i-headset"/></svg><span data-i18n>Audio</span></button>
     <button class="cbtn" id="call-tts"><svg><use href="#i-speaker"/></svg><span data-i18n>Read aloud</span></button>
     <button class="cbtn" id="call-stop"><svg><use href="#i-stop"/></svg><span data-i18n>Stop</span></button>
     <button class="cbtn end" id="call-end"><svg><use href="#i-phone"/></svg><span data-i18n>End</span></button>

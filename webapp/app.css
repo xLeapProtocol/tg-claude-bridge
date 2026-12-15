@@ -346,3 +346,14 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 .cbtn.dim { opacity: .4; }
 .cbtn.busy svg { animation: breathe .8s ease-in-out infinite; background: #e5484d; }
 .call ~ .toast, .toast { max-width: 86vw; }
+.call-pick { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 112px); z-index: 2;
+  background: #1f1f24; border: 1px solid #33333a; border-radius: 16px; padding: 8px; max-height: 50vh; overflow-y: auto;
+  box-shadow: 0 10px 30px #0008; animation: pop .2s ease; }
+.call-pick[hidden] { display: none; }
+.call-pick .pk-h { font-size: 12px; color: #8c8c94; text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px 4px; }
+.call-pick .pk { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 11px 10px; border-radius: 10px; color: #eee; font-size: 15px; }
+.call-pick .pk span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-pick .pk.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.call-pick .pk b { color: var(--accent); }
+.call-pick .pk-note { font-size: 13px; color: #a9a9b0; padding: 8px 10px 6px; line-height: 1.4; }
+.cbtn { width: 64px; }
