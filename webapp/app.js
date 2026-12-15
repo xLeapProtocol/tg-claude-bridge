@@ -946,6 +946,26 @@ function cycleLang() { S.lang = LANGS[(LANGS.indexOf(S.lang) + 1) % LANGS.length
 $("#lang-btn").onclick = cycleLang;
 $("#rec-lang").onclick = cycleLang;
 
+/* One microphone stream for the whole visit. Telegram asks for permission every time a page
+   opens the mic, so we keep it open between voice notes and calls instead of closing it after
+   each one, and only let it go after a while unused (or when Telegram closes the app). */
+const MIC = { stream: null, idleT: null, IDLE_MS: 5 * 60 * 1000 };
+async function getMic() {
+  clearTimeout(MIC.idleT);
+  if (MIC.stream && MIC.stream.getAudioTracks().some(t => t.readyState === "live")) return MIC.stream;
+  MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  MIC.stream.getAudioTracks().forEach(t => t.addEventListener("ended", () => { if (MIC.stream?.getAudioTracks().every(x => x.readyState === "ended")) MIC.stream = null; }));
+  return MIC.stream;
+}
+function micIdle() {
+  clearTimeout(MIC.idleT);
+  MIC.idleT = setTimeout(() => {
+    if (CALL.on || (R.rec && R.rec.state === "recording")) return micIdle();
+    MIC.stream?.getTracks().forEach(t => t.stop()); MIC.stream = null;
+  }, MIC.IDLE_MS);
+}
+window.addEventListener("pagehide", () => { MIC.stream?.getTracks().forEach(t => t.stop()); MIC.stream = null; });
+
 const R = { rec: null, chunks: [], stream: null, t0: 0, timer: null, ctx: null, analyser: null, raf: null, cancelled: false };
 function pickMime() {
   for (const m of ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"]) if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
@@ -953,7 +973,7 @@ function pickMime() {
 }
 async function startRecording() {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(tr("Recording isn't supported in this Telegram version"));
-  try { R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  try { R.stream = await getMic(); }
   catch { return toast(tr("Microphone permission denied")); }
   haptic("medium");
   const mime = pickMime();
@@ -992,7 +1012,7 @@ function stopRecording(cancel) {
   clearInterval(R.timer); cancelAnimationFrame(R.raf);
   try { R.ctx?.close(); } catch {}
   if (R.rec?.state !== "inactive") R.rec.stop();
-  R.stream?.getTracks().forEach(t => t.stop());
+  micIdle();
 }
 $("#rec-cancel").onclick = () => { haptic(); stopRecording(true); };
 $("#rec-done").onclick = () => { haptic("medium"); stopRecording(false); };
@@ -1042,7 +1062,7 @@ $("#call-stop").onclick = () => $("#btn-stop").onclick();
 async function startCall() {
   if (!S.chat || CALL.on) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(tr("Recording isn't supported in this Telegram version"));
-  try { CALL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  try { CALL.stream = await getMic(); }
   catch { return toast(tr("Microphone permission denied")); }
   Object.assign(CALL, { on: true, muted: false, t0: Date.now(), talking: false, noise: 0.01, cur: null, done: "", part: "" });
   $("#call-feed").innerHTML = ""; $("#call-heard").textContent = tr("Say “end call” to hang up");
@@ -1063,7 +1083,7 @@ function endCall() {
   CALL.on = false;
   cancelAnimationFrame(CALL.raf); clearInterval(CALL.timer); clearTimeout(CALL.paintT);
   const seg = CALL.seg; CALL.seg = null; if (seg) { seg.keep = false; try { seg.rec.stop(); } catch {} }
-  CALL.stream?.getTracks().forEach(t => t.stop());
+  micIdle();
   try { CALL.ctx?.close(); } catch {}
   try { CALL.wake?.release(); } catch {}
   try { window.speechSynthesis?.cancel(); } catch {}
