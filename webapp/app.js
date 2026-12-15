@@ -50,6 +50,8 @@ const RU = {
   "Claude is working {where}": "Claude работает {where}", "Open {where}": "Открыт {where}",
   "this view updates live. What you send here is saved to the same chat; that window shows it once you reopen the chat there.":
     "этот экран обновляется в реальном времени. Отправленное отсюда сохраняется в тот же чат; то окно покажет это, когда вы заново откроете там чат.",
+  "Scratch session": "Scratch-сессия", "A fresh empty folder — for quick questions and experiments": "Новая пустая папка — для быстрых вопросов и экспериментов",
+  "a new scratch folder (created on send)": "новая scratch-папка (создастся при отправке)",
   "Copy resume command": "Копировать команду resume", "New chat in this folder": "Новый чат в этой папке",
   "queued — sends after the current turn": "в очереди — отправится после текущего ответа", "(no output)": "(нет вывода)",
   "{n} failed": "{n} с ошибкой", "Empty chat": "Пустой чат", "Claude will work in": "Claude будет работать в",
@@ -158,6 +160,7 @@ function ago(t) {
   return dt.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
+const cwdLabel = (c) => (c.cwd ? shortPath(c.cwd) : tr("a new scratch folder (created on send)"));
 
 marked.setOptions({ gfm: true, breaks: false });
 function renderMd(text) {
@@ -385,6 +388,8 @@ async function newChatSheet() {
     try {
       const d = await api("/api/projects");
       list.innerHTML = "";
+      const sc = opt("spark", tr("Scratch session"), tr("A fresh empty folder — for quick questions and experiments"), () => startDraft(null, true));
+      sc.classList.add("scratch-opt"); list.append(sc);
       list.append(opt("folder", tr("Browse folders…"), tr("Any folder on this machine"), () => browseSheet(d.home)));
       list.append(opt("folder", tr("Home"), d.home, () => startDraft(d.home)));
       for (const p of d.projects.slice(0, 12)) {
@@ -458,9 +463,9 @@ function closeChat() {
   show("home"); loadSessions(true);
 }
 
-function startDraft(cwd) {
+function startDraft(cwd, scratch = false) {
   closeSheet();
-  S.chat = { id: null, cwd, info: { title: tr("New chat"), project: cwd.split("/").filter(Boolean).pop() || "/", cwd }, items: [], running: false, draft: true };
+  S.chat = { id: null, cwd, scratch, info: { title: tr(scratch ? "Scratch session" : "New chat"), project: scratch ? "scratch" : cwd.split("/").filter(Boolean).pop() || "/", cwd }, items: [], running: false, draft: true };
   S.attachments = []; renderAttachments();
   clearTimeout(followT);
   show("chat"); renderChatHead(); renderMessages(); updateComposer(); renderLiveBanner();
@@ -527,11 +532,11 @@ function renderChatHead() {
   const c = S.chat; if (!c) return;
   $("#chat-title").textContent = c.info?.title || tr("Chat");
   const sub = [c.info?.project, c.info?.branch ? "⎇ " + c.info.branch : null].filter(Boolean).join(" · ");
-  $("#chat-sub").textContent = sub || shortPath(c.cwd);
+  $("#chat-sub").textContent = sub || cwdLabel(c);
 }
 $("#btn-chat-more").onclick = () => {
   const c = S.chat; if (!c) return;
-  if (!c.id) return toast(shortPath(c.cwd));
+  if (!c.id) return toast(cwdLabel(c));
   const s = S.sessions.find(x => x.id === c.id) || { ...c.info, id: c.id };
   sheet(b => {
     b.append(el("h2", "", esc(s.title || tr("Chat"))));
@@ -628,7 +633,7 @@ function renderMessages() {
   box.classList.toggle("quiet", refresh);
   if (!c.items.length && !c.running) {
     box.append(el("div", "chat-empty", `<div class="logo">${icon("spark")}</div><h2>${tr(c.draft ? "New chat" : "Empty chat")}</h2>
-      <div>${tr("Claude will work in")}</div><div class="path">${esc(shortPath(c.cwd))}</div>`));
+      <div>${tr("Claude will work in")}</div><div class="path">${esc(cwdLabel(c))}</div>`));
     renderSuggest(); return;
   }
   if (c.total > c.items.length) {
@@ -831,8 +836,8 @@ async function send() {
 
   try {
     if (!c.id) {
-      const d = await api("/api/sessions", { body: { cwd: c.cwd, text, files } });
-      c.id = d.id; c.draft = false; c.info.title = text.slice(0, 80) || tr("New chat");
+      const d = await api("/api/sessions", { body: { cwd: c.cwd, scratch: !c.cwd && c.scratch, text, files } });
+      c.id = d.id; c.cwd = d.cwd || c.cwd; c.draft = false; c.info.title = text.slice(0, 80) || tr("New chat");
       renderChatHead();
       startStream(0);
     } else {

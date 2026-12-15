@@ -438,6 +438,20 @@ def find_session_file(sid: str) -> str | None:
     return max(hits, key=os.path.getmtime) if hits else None
 
 
+def make_scratch_dir() -> str:
+    """A fresh scratch folder next to the desktop app's own
+    (scratch-workspaces/<account>/<org>/scratch-YYYY-MM-DD-xxxxxx)."""
+    parents = [d for d in glob.glob(os.path.join(SCRATCH_ROOT, "*", "*")) if os.path.isdir(d)]
+    parent = max(parents, key=os.path.getmtime) if parents else os.path.join(SCRATCH_ROOT, "miniapp")
+    while True:
+        path = os.path.join(parent, f"scratch-{datetime.now():%Y-%m-%d}-{uuid.uuid4().hex[:6]}")
+        try:
+            os.makedirs(path, mode=0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 def _scratch_dir(cwd: str | None) -> str | None:
     """The chat's working folder if it is a desktop-app scratch workspace, else None."""
     if not cwd:
@@ -1207,18 +1221,21 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"ok": True, "seq": seq})
 
     def new_session(self, data):
-        cwd = os.path.abspath(os.path.expanduser(data.get("cwd") or "~"))
-        if not os.path.isdir(cwd):
-            return self.err(400, f"not a directory: {cwd}")
         text = self._attach((data.get("text") or "").strip(), data.get("files") or [])
         if not text:
             return self.err(400, "empty message")
+        if data.get("scratch"):
+            cwd = make_scratch_dir()
+        else:
+            cwd = os.path.abspath(os.path.expanduser(data.get("cwd") or "~"))
+            if not os.path.isdir(cwd):
+                return self.err(400, f"not a directory: {cwd}")
         sid = str(uuid.uuid4())
         if data.get("title"):
             update_meta(sid, title=data["title"])
         r = get_runner(sid, cwd, is_new=True)
         r.submit(text)
-        self.json({"id": sid})
+        self.json({"id": sid, "cwd": cwd})
 
     def _attach(self, text: str, files: list) -> str:
         notes = []
