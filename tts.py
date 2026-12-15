@@ -7,8 +7,6 @@
 Voices
   irina      Piper, offline (ru_RU-irina-medium; English text uses en_US-lessac-medium)
   svetlana   Microsoft Edge neural voice, online: ru-RU-SvetlanaNeural (English text: Ava Multilingual)
-  indian     Microsoft Edge neural voice, online: en-IN-PrabhatNeural; Russian is transliterated
-             to Latin so he reads it with a light Indian accent
   madhur     Microsoft Edge Hindi voice hi-IN-MadhurNeural; Russian is written in Devanagari,
              so it comes out with a strong Indian accent
 
@@ -31,30 +29,10 @@ VOICE_DIR = os.environ.get("PIPER_VOICES", os.path.join(HERE, "voices"))
 PIPER = {"ru": os.environ.get("PIPER_VOICE_RU", "ru_RU-irina-medium"),
          "en": os.environ.get("PIPER_VOICE_EN", "en_US-lessac-medium")}
 EDGE = {"svetlana": {"ru": "ru-RU-SvetlanaNeural", "en": "en-US-AvaMultilingualNeural"},
-        "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"},
         "madhur": {"ru": "hi-IN-MadhurNeural", "en": "hi-IN-MadhurNeural"}}
 # Voice tweaks: the Indian voice is pitched up (high male voice); override with MADHUR_PITCH, e.g. "+15Hz"
 PROSODY = {"madhur": {"pitch": os.environ.get("MADHUR_PITCH", "+15Hz"), "rate": "+5%"}}
 _loaded = {}
-
-_TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
-               ["a", "b", "v", "g", "d", "ye", "yo", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r",
-                "s", "t", "u", "f", "kh", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya"]))
-_CONS = set("бвгджзклмнпрстфхцчшщ")
-
-
-def translit(text: str) -> str:
-    def word(w: str) -> str:
-        out = []
-        for i, c in enumerate(w):
-            lo = c.lower()
-            r = _TR.get(lo, c)
-            if lo == "е" and i and w[i - 1].lower() in _CONS:
-                r = "e"
-            out.append(r.capitalize() if c.isupper() and r else r)
-        return "".join(out)
-    return re.sub(r"\w+", lambda m: word(m.group()), text)
-
 
 # Russian -> Devanagari, read by a Hindi voice
 C = {"б":"ब","в":"व","г":"ग","д":"द","ж":"झ","з":"ज़","й":"य","к":"क","л":"ल","м":"म","н":"न","п":"प","р":"र",
@@ -104,9 +82,7 @@ def piper(text: str, base: str) -> tuple[str, str]:
 def edge(text: str, base: str, voice: str) -> tuple[str, str]:
     import edge_tts
     lang = lang_of(text)
-    if voice == "indian" and lang == "ru":
-        text = translit(text)
-    elif voice == "madhur" and lang == "ru":
+    if voice == "madhur" and lang == "ru":
         text = devanagari(text)
     path = base + ".mp3"
     asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE[voice][lang], **PROSODY.get(voice, {})).save(path), timeout=30))
@@ -116,6 +92,7 @@ def edge(text: str, base: str, voice: str) -> tuple[str, str]:
 
 
 def synth(text: str, base: str, voice: str = "irina") -> tuple[str, str]:
+    voice = {"indian": "madhur"}.get(voice, voice)  # the old light-accent voice was removed
     if voice in EDGE:
         try:
             return edge(text, base, voice)
