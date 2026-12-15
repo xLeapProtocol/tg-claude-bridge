@@ -736,7 +736,8 @@ class Runner:
                 return
             if not told:
                 where = "a terminal" if lv["where"] == "terminal" else "the desktop app"
-                self.emit({"type": "waiting", "text": f"Waiting for Claude to finish in {where}…"})
+                self.emit({"type": "waiting", "where": lv["where"],
+                           "text": f"Waiting for Claude to finish in {where}…"})
                 told = True
             time.sleep(2)
 
@@ -865,7 +866,7 @@ def fetch_quota() -> tuple[dict | None, str | None]:
                        ("7 days · Opus", "seven_day_opus"), ("7 days · Sonnet", "seven_day_sonnet")):
         w = data.get(key) or {}
         if w.get("utilization") is not None:
-            windows.append({"label": label, "used": w["utilization"], "resets_at": w.get("resets_at")})
+            windows.append({"label": label, "key": key, "used": w["utilization"], "resets_at": w.get("resets_at")})
     return {"windows": windows}, None
 
 

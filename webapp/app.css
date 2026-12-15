@@ -281,3 +281,4 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 /* no entrance animation when a chat is re-rendered in place */
 .msgs.quiet .msg, .msgs.quiet .steps, .msgs.quiet .errcard { animation: none !important; }
 .bubble.cmd { font: 12.5px/1.45 var(--mono); }
+#btn-lang { margin-left: auto; }

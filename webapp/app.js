@@ -9,6 +9,98 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<"
 const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
 const haptic = (k = "light") => { try { k === "ok" ? tg.HapticFeedback.notificationOccurred("success") : k === "err" ? tg.HapticFeedback.notificationOccurred("error") : k === "sel" ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.impactOccurred(k); } catch {} };
 
+/* ---------------- language (English / Russian) ---------------- */
+// English text is the key; RU holds the translation. "auto" follows the Telegram app language.
+const RU = {
+  "Open from Telegram": "Откройте из Telegram",
+  "This app only works inside Telegram, opened from your bot.": "Приложение работает только внутри Telegram — откройте его из своего бота.",
+  "You are not on this bot's allowlist, or the session expired. Reopen the app from the bot.": "Вас нет в списке разрешённых пользователей бота, или сессия истекла. Откройте приложение из бота заново.",
+  "Loading…": "Загрузка…", "Language": "Язык", "Usage": "Лимиты", "Search chats": "Поиск чатов",
+  "New chat": "Новый чат", "Back": "Назад", "Chat": "Чат", "More": "Ещё", "Working…": "Работает…",
+  "Stop": "Стоп", "Cancel": "Отмена", "Done": "Готово", "Attach": "Прикрепить",
+  "Message Claude…": "Сообщение для Claude…", "Dictation language": "Язык диктовки",
+  "Send": "Отправить", "Dictate": "Диктовать", "Copy": "Копировать", "Copied": "Скопировано",
+  "Could not load chats: {e}": "Не удалось загрузить чаты: {e}",
+  "{n} working": "{n} в работе", "All": "Все", "⚡ Working": "⚡ В работе", "🟢 Open now": "🟢 Открыты",
+  "🖥 Desktop app": "🖥 Десктоп", "⌨ Terminal": "⌨ Терминал", "📌 Pinned": "📌 Закреплённые", "🖥 Desktop": "🖥 Десктоп",
+  "Nothing matches your search.": "Ничего не найдено.",
+  "No chats yet.<br>Tap <b>New chat</b> to start one.": "Чатов пока нет.<br>Нажмите <b>Новый чат</b>, чтобы начать.",
+  "Pinned": "Закреплённые", "Today": "Сегодня", "Yesterday": "Вчера", "This week": "На этой неделе",
+  "This month": "В этом месяце", "Older": "Раньше", "Hide archived": "Скрыть архив", "Show archived ({n})": "Показать архив ({n})",
+  "working…": "работает…", "working {where}…": "работает {where}…", "You:": "Вы:",
+  "in a terminal": "в терминале", "in the Claude desktop app": "в десктопном приложении Claude", "in another app": "в другом приложении",
+  "now": "сейчас", "{n}m": "{n} мин", "{n}h": "{n} ч",
+  "Unpin": "Открепить", "Pin to top": "Закрепить", "Rename": "Переименовать", "Copy session id": "Копировать ID сессии",
+  "Unarchive": "Вернуть из архива", "Archive": "В архив", "Hide from the list (nothing is deleted)": "Скрыть из списка (ничего не удаляется)",
+  "Delete chat": "Удалить чат", "History goes to the trash on the PC for 30 days": "История попадёт в корзину на ПК на 30 дней",
+  "Delete chat + scratch folder": "Удалить чат и scratch-папку", "Also bins the files Claude made in it": "Файлы, созданные в ней Claude, тоже уйдут в корзину",
+  "this chat": "этот чат",
+  "Delete “{name}”?\n\nThe chat history goes to the trash on your PC (kept 30 days). The Claude desktop app may still list it.":
+    "Удалить «{name}»?\n\nИстория чата попадёт в корзину на вашем ПК (хранится 30 дней). В десктопном приложении Claude чат может ещё отображаться.",
+  "Delete “{name}”?\n\nThe chat history and its scratch folder go to the trash on your PC (kept 30 days). The Claude desktop app may still list it.":
+    "Удалить «{name}»?\n\nИстория чата и его scratch-папка попадут в корзину на вашем ПК (хранится 30 дней). В десктопном приложении Claude чат может ещё отображаться.",
+  "Chat moved to trash; folder kept (another chat uses it)": "Чат в корзине; папка оставлена (её использует другой чат)",
+  "Moved to trash": "Перемещено в корзину", "Rename chat": "Переименовать чат", "Save": "Сохранить",
+  "Pick the folder Claude should work in.": "Выберите папку, в которой будет работать Claude.",
+  "Browse folders…": "Обзор папок…", "Any folder on this machine": "Любая папка на этом компьютере", "Home": "Домашняя папка",
+  "Choose folder": "Выбор папки", "Use this folder": "Выбрать эту папку", "No subfolders.": "Нет вложенных папок.",
+  "{p}% left": "осталось {p}%", "resets {t}": "сброс {t}", "Subscription limits unavailable: {e}": "Лимиты подписки недоступны: {e}",
+  "turns from this app": "запросов из приложения", "est. API-equivalent cost": "примерная стоимость по API",
+  "5 hours": "5 часов", "7 days": "7 дней", "7 days · Opus": "7 дней · Opus", "7 days · Sonnet": "7 дней · Sonnet",
+  "Claude is working {where}": "Claude работает {where}", "Open {where}": "Открыт {where}",
+  "this view updates live. What you send here is saved to the same chat; that window shows it once you reopen the chat there.":
+    "этот экран обновляется в реальном времени. Отправленное отсюда сохраняется в тот же чат; то окно покажет это, когда вы заново откроете там чат.",
+  "Copy resume command": "Копировать команду resume", "New chat in this folder": "Новый чат в этой папке",
+  "queued — sends after the current turn": "в очереди — отправится после текущего ответа", "(no output)": "(нет вывода)",
+  "{n} failed": "{n} с ошибкой", "Empty chat": "Пустой чат", "Claude will work in": "Claude будет работать в",
+  "Show earlier messages ({n})": "Показать ранние сообщения ({n})", "Thinking…": "Думает…", "Writing…": "Пишет…",
+  "stopped": "остановлено", "Stopping…": "Останавливаю…",
+  "Waiting for Claude to finish {where}…": "Жду, пока Claude закончит {where}…",
+  "Continue": "Продолжай", "Summarize where we are": "Подведи итог: где мы сейчас", "What should we do next?": "Что делаем дальше?",
+  "Run the tests": "Запусти тесты", "Explain this project": "Объясни этот проект",
+  "What changed recently? (git log)": "Что менялось недавно? (git log)", "Find TODOs and bugs": "Найди TODO и баги",
+  "Wait for uploads to finish": "Дождитесь окончания загрузки", "Send failed: {e}": "Не удалось отправить: {e}",
+  "Claude can see photos and screenshots, and read any file you send.": "Claude видит фото и скриншоты и читает любые присланные файлы.",
+  "Camera": "Камера", "Photos": "Фото", "File": "Файл", "Upload failed: {e}": "Ошибка загрузки: {e}",
+  "Dictation: auto-detect language": "Диктовка: автоопределение языка", "Dictation: English": "Диктовка: английский",
+  "Dictation: Russian": "Диктовка: русский",
+  "Recording isn't supported in this Telegram version": "Запись не поддерживается в этой версии Telegram",
+  "Microphone permission denied": "Нет доступа к микрофону", "Transcribing…": "Распознаю…",
+  "Didn't catch that — try again": "Не расслышал — попробуйте ещё раз", "Transcription failed: {e}": "Ошибка распознавания: {e}",
+  "Auto": "Авто", "Same as Telegram ({l})": "Как в Telegram ({l})",
+  // errors coming from the server
+  "Claude is still working in this chat — stop it first": "Claude ещё работает в этом чате — сначала остановите его",
+  "This chat is open in another window — close it there first": "Этот чат открыт в другом окне — сначала закройте его там",
+  "no such session": "чат не найден", "not found": "не найдено",
+};
+const UI = { pref: localStorage.getItem("uiLang") || "auto", lang: "en" };
+function tgLang() {
+  const c = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
+  return /^(ru|be)\b/.test(c) ? "ru" : "en";
+}
+function tr(s, v) {
+  let r = (UI.lang === "ru" && RU[s]) || s;
+  if (v) r = r.replace(/\{(\w+)\}/g, (m, k) => (v[k] ?? m));
+  return r;
+}
+// "3 chats" / "3 чата" / "5 чатов"
+function plural(n, en1, enN, ru1, ru2, ru5) {
+  if (UI.lang !== "ru") return `${n} ${n === 1 ? en1 : enN}`;
+  const a = n % 10, b = n % 100;
+  return `${n} ${a === 1 && b !== 11 ? ru1 : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? ru2 : ru5}`;
+}
+const locale = () => (UI.lang === "ru" ? "ru-RU" : undefined);
+const whereText = (w) => tr({ terminal: "in a terminal", desktop: "in the Claude desktop app" }[w] || "in another app");
+function applyLang() {
+  UI.lang = UI.pref === "auto" ? tgLang() : UI.pref;
+  document.documentElement.lang = UI.lang;
+  document.querySelectorAll("[data-i18n]").forEach(n => { n.dataset.i18n ||= n.textContent; n.textContent = tr(n.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(n => n.placeholder = tr(n.dataset.i18nPh));
+  document.querySelectorAll("[data-i18n-aria]").forEach(n => n.setAttribute("aria-label", tr(n.dataset.i18nAria)));
+  document.querySelectorAll("[data-i18n-title]").forEach(n => n.title = tr(n.dataset.i18nTitle));
+}
+applyLang();
+
 /* ---------------- Telegram setup ---------------- */
 const initData = tg?.initData || "";
 if (tg) {
@@ -41,9 +133,9 @@ async function api(path, opts = {}) {
   let body = opts.body;
   if (body && !(body instanceof Blob) && typeof body !== "string") { body = JSON.stringify(body); headers["Content-Type"] = "application/json"; }
   const r = await fetch(path, { method: opts.method || (body ? "POST" : "GET"), headers, body, signal: opts.signal });
-  if (r.status === 401) { lock("You are not on this bot's allowlist, or the session expired. Reopen the app from the bot."); throw new Error("unauthorized"); }
+  if (r.status === 401) { lock(tr("You are not on this bot's allowlist, or the session expired. Reopen the app from the bot.")); throw new Error("unauthorized"); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(data.error || `HTTP ${r.status}`); e.data = data; e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(data.error ? tr(data.error) : `HTTP ${r.status}`); e.data = data; e.status = r.status; throw e; }
   return data;
 }
 
@@ -60,10 +152,10 @@ function hue(s) { let h = 0; for (const c of s || "") h = (h * 31 + c.charCodeAt
 function avatarStyle(name) { const h = hue(name); return `background:linear-gradient(135deg,hsl(${h} 62% 58%),hsl(${(h + 28) % 360} 58% 44%))`; }
 function ago(t) {
   const d = Date.now() / 1000 - t;
-  if (d < 60) return "now"; if (d < 3600) return Math.floor(d / 60) + "m"; if (d < 86400) return Math.floor(d / 3600) + "h";
+  if (d < 60) return tr("now"); if (d < 3600) return tr("{n}m", { n: Math.floor(d / 60) }); if (d < 86400) return tr("{n}h", { n: Math.floor(d / 3600) });
   const dt = new Date(t * 1000);
-  if (d < 6 * 86400) return dt.toLocaleDateString(undefined, { weekday: "short" });
-  return dt.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (d < 6 * 86400) return dt.toLocaleDateString(locale(), { weekday: "short" });
+  return dt.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
 
@@ -76,15 +168,15 @@ function renderMd(text) {
     const pre = code.parentElement;
     const lang = (code.className.match(/language-(\S+)/) || [])[1] || "";
     try { if (window.hljs) (lang && hljs.getLanguage(lang)) ? hljs.highlightElement(code) : null; } catch {}
-    const bar = el("div", "bar", `<span>${esc(lang || "code")}</span><button>${icon("copy")}Copy</button>`);
+    const bar = el("div", "bar", `<span>${esc(lang || "code")}</span><button>${icon("copy")}${tr("Copy")}</button>`);
     bar.querySelector("button").onclick = () => copy(code.textContent);
     pre.prepend(bar);
   });
   return wrap;
 }
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast("Copied"); haptic("ok"); }
-  catch { const t = el("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copied"); }
+  try { await navigator.clipboard.writeText(text); toast(tr("Copied")); haptic("ok"); }
+  catch { const t = el("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); toast(tr("Copied")); }
 }
 
 /* authed images (uploads) */
@@ -117,23 +209,23 @@ async function loadSessions(silent) {
     const d = await api("/api/sessions");
     S.sessions = d.sessions;
     renderHome();
-  } catch (e) { if (e.message !== "unauthorized") toast("Could not load chats: " + e.message); }
+  } catch (e) { if (e.message !== "unauthorized") toast(tr("Could not load chats: {e}", { e: e.message })); }
 }
 
 function renderHome() {
   const all = S.sessions.filter(s => !s.hidden);
   const running = all.filter(s => s.running || s.active).length;
-  $("#home-sub").textContent = `${all.length} chat${all.length === 1 ? "" : "s"}` + (running ? ` · ${running} working` : "");
+  $("#home-sub").textContent = plural(all.length, "chat", "chats", "чат", "чата", "чатов") + (running ? " · " + tr("{n} working", { n: running }) : "");
 
   // filter chips: All, Working, Pinned, then projects by recency
   const projects = new Map();
   for (const s of all) { const p = projects.get(s.project) || { n: 0, t: 0 }; p.n++; p.t = Math.max(p.t, s.updated); projects.set(s.project, p); }
-  const chips = [["all", "All", all.length]];
-  if (running) chips.push(["running", "⚡ Working", running]);
-  const live = all.filter(s => s.live).length; if (live) chips.push(["live", "🟢 Open now", live]);
-  const desk = all.filter(s => s.source === "desktop").length; if (desk) chips.push(["desktop", "🖥 Desktop app", desk]);
-  const term = all.filter(s => s.source === "terminal").length; if (term) chips.push(["terminal", "⌨ Terminal", term]);
-  const pinned = all.filter(s => s.pinned).length; if (pinned) chips.push(["pinned", "📌 Pinned", pinned]);
+  const chips = [["all", tr("All"), all.length]];
+  if (running) chips.push(["running", tr("⚡ Working"), running]);
+  const live = all.filter(s => s.live).length; if (live) chips.push(["live", tr("🟢 Open now"), live]);
+  const desk = all.filter(s => s.source === "desktop").length; if (desk) chips.push(["desktop", tr("🖥 Desktop app"), desk]);
+  const term = all.filter(s => s.source === "terminal").length; if (term) chips.push(["terminal", tr("⌨ Terminal"), term]);
+  const pinned = all.filter(s => s.pinned).length; if (pinned) chips.push(["pinned", tr("📌 Pinned"), pinned]);
   [...projects.entries()].sort((a, b) => b[1].t - a[1].t).forEach(([name, p]) => chips.push(["p:" + name, name, p.n]));
   const f = $("#filters"); f.innerHTML = "";
   for (const [key, label, n] of chips) {
@@ -154,17 +246,17 @@ function renderHome() {
 
   const box = $("#list"); box.innerHTML = "";
   if (!list.length) {
-    box.innerHTML = `<div class="empty"><div class="big">💬</div>${q ? "Nothing matches your search." : "No chats yet.<br>Tap <b>New chat</b> to start one."}</div>`;
+    box.innerHTML = `<div class="empty"><div class="big">💬</div>${q ? tr("Nothing matches your search.") : tr("No chats yet.<br>Tap <b>New chat</b> to start one.")}</div>`;
   }
   let lastGroup = null;
   for (const s of list) {
-    const group = s.pinned ? "Pinned" : dayGroup(s.updated);
+    const group = s.pinned ? tr("Pinned") : dayGroup(s.updated);
     if (group !== lastGroup && !q) { box.append(el("div", "section-label", group)); lastGroup = group; }
     box.append(rowEl(s));
   }
   const hiddenN = S.sessions.filter(s => s.hidden).length;
   if (hiddenN) {
-    const b = el("button", "show-hidden", S.showHidden ? "Hide archived" : `Show archived (${hiddenN})`);
+    const b = el("button", "show-hidden", S.showHidden ? tr("Hide archived") : tr("Show archived ({n})", { n: hiddenN }));
     b.onclick = () => { S.showHidden = !S.showHidden; renderHome(); };
     box.append(b);
   }
@@ -172,14 +264,14 @@ function renderHome() {
 function dayGroup(t) {
   const d = new Date(t * 1000), now = new Date();
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : days < 31 ? "This month" : "Older";
+  return tr(days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : days < 31 ? "This month" : "Older");
 }
 function rowEl(s) {
   const r = el("div", "row");
-  const where = { terminal: "⌨ Terminal", desktop: "🖥 Desktop", sdk: "⚙ SDK" }[s.live];
-  const prev = s.running ? `<span class="preview working">working…</span>`
-    : s.active ? `<span class="preview working">working in ${esc((s.live || "").replace("sdk", "another app"))}…</span>`
-    : `<span class="preview">${s.last_role === "user" ? "<b>You:</b> " : ""}${esc(s.preview.replace(/[*_`#>|]+/g, ""))}</span>`;
+  const where = { terminal: tr("⌨ Terminal"), desktop: tr("🖥 Desktop"), sdk: "⚙ SDK" }[s.live];
+  const prev = s.running ? `<span class="preview working">${tr("working…")}</span>`
+    : s.active ? `<span class="preview working">${esc(tr("working {where}…", { where: whereText(s.live) }))}</span>`
+    : `<span class="preview">${s.last_role === "user" ? `<b>${tr("You:")}</b> ` : ""}${esc(s.preview.replace(/[*_`#>|]+/g, ""))}</span>`;
   r.innerHTML = `
     <div class="avatar" style="${avatarStyle(s.project)}">${esc((s.project[0] || "?").toUpperCase())}${s.running || s.live ? `<span class="run${s.live && !s.running && !s.active ? " idle" : ""}"></span>` : ""}</div>
     <div class="body">
@@ -202,6 +294,27 @@ function longPress(node, onLong, onTap) {
 $("#search").addEventListener("input", e => { S.query = e.target.value; renderHome(); });
 $("#btn-new").onclick = () => { haptic(); newChatSheet(); };
 $("#btn-usage").onclick = () => { haptic(); usageSheet(); };
+$("#btn-lang").onclick = () => { haptic(); langSheet(); };
+
+function langSheet() {
+  const names = { en: "English", ru: "Русский" };
+  sheet(b => {
+    b.append(el("h2", "", tr("Language")));
+    const choices = [["auto", tr("Auto"), tr("Same as Telegram ({l})", { l: names[tgLang()] })], ["en", "English", ""], ["ru", "Русский", ""]];
+    for (const [key, title, sub] of choices) {
+      const o = opt(key === "auto" ? "globe" : "check", title, sub, () => setUiLang(key));
+      if (key !== "auto") o.querySelector(".oi").textContent = key.toUpperCase();
+      if (UI.pref === key) o.append(el("span", "cnt", "✓"));
+      b.append(o);
+    }
+  });
+}
+function setUiLang(pref) {
+  UI.pref = pref; localStorage.setItem("uiLang", pref);
+  applyLang(); closeSheet(); haptic("ok");
+  renderHome();
+  if (S.chat) { renderChatHead(); renderMessages(); renderLiveBanner(); updateComposer(); if (S.chat.running) setStatus(tr("Working…")); }
+}
 
 /* ---------------- sheets ---------------- */
 function sheet(build) {
@@ -223,21 +336,22 @@ function chatActions(s) {
   sheet(b => {
     b.append(el("h2", "", esc(s.title)));
     b.append(el("p", "lead", esc(shortPath(s.cwd))));
-    b.append(opt("pin", s.pinned ? "Unpin" : "Pin to top", "", async () => { await setMeta(s.id, { pinned: !s.pinned }); closeSheet(); }));
-    b.append(opt("file", "Rename", "", () => renameSheet(s)));
-    b.append(opt("copy", "Copy session id", "claude --resume " + s.id, () => { copy(s.id); closeSheet(); }));
-    b.append(opt("folder", s.hidden ? "Unarchive" : "Archive", "Hide from the list (nothing is deleted)", async () => { await setMeta(s.id, { hidden: !s.hidden }); closeSheet(); }));
+    b.append(opt("pin", tr(s.pinned ? "Unpin" : "Pin to top"), "", async () => { await setMeta(s.id, { pinned: !s.pinned }); closeSheet(); }));
+    b.append(opt("file", tr("Rename"), "", () => renameSheet(s)));
+    b.append(opt("copy", tr("Copy session id"), "claude --resume " + s.id, () => { copy(s.id); closeSheet(); }));
+    b.append(opt("folder", tr(s.hidden ? "Unarchive" : "Archive"), tr("Hide from the list (nothing is deleted)"), async () => { await setMeta(s.id, { hidden: !s.hidden }); closeSheet(); }));
     deleteOpts(b, s);
   });
 }
 function deleteOpts(b, s) {
-  b.append(opt("trash", "Delete chat", "History goes to the trash on the PC for 30 days", () => deleteChat(s, false), "danger"));
-  if (s.scratch) b.append(opt("trash", "Delete chat + scratch folder", "Also bins the files Claude made in it", () => deleteChat(s, true), "danger"));
+  b.append(opt("trash", tr("Delete chat"), tr("History goes to the trash on the PC for 30 days"), () => deleteChat(s, false), "danger"));
+  if (s.scratch) b.append(opt("trash", tr("Delete chat + scratch folder"), tr("Also bins the files Claude made in it"), () => deleteChat(s, true), "danger"));
 }
 async function deleteChat(s, folder) {
-  const name = s.title || "this chat";
-  const msg = `Delete “${name}”?\n\n` + (folder ? "The chat history and its scratch folder go" : "The chat history goes") +
-    " to the trash on your PC (kept 30 days). The Claude desktop app may still list it.";
+  const name = s.title || tr("this chat");
+  const msg = tr(folder
+    ? "Delete “{name}”?\n\nThe chat history and its scratch folder go to the trash on your PC (kept 30 days). The Claude desktop app may still list it."
+    : "Delete “{name}”?\n\nThe chat history goes to the trash on your PC (kept 30 days). The Claude desktop app may still list it.", { name });
   if (!(await confirmBox(msg))) return;
   let r;
   try {
@@ -246,7 +360,7 @@ async function deleteChat(s, folder) {
   haptic("ok"); closeSheet();
   if (S.chat?.id === s.id) closeChat();
   await loadSessions(true);
-  toast(folder && !r.folder ? "Chat moved to trash; folder kept (another chat uses it)" : "Moved to trash");
+  toast(tr(folder && !r.folder ? "Chat moved to trash; folder kept (another chat uses it)" : "Moved to trash"));
 }
 async function setMeta(id, meta) {
   await api(`/api/sessions/${id}/meta`, { body: meta });
@@ -255,9 +369,9 @@ async function setMeta(id, meta) {
 }
 function renameSheet(s) {
   sheet(b => {
-    b.append(el("h2", "", "Rename chat"));
+    b.append(el("h2", "", tr("Rename chat")));
     const inp = el("input", "textin"); inp.value = s.title; b.append(inp);
-    const go = el("button", "primary", "Save"); b.append(go);
+    const go = el("button", "primary", tr("Save")); b.append(go);
     go.onclick = async () => { await setMeta(s.id, { title: inp.value.trim() }); closeSheet(); haptic("ok"); };
     setTimeout(() => inp.focus(), 250);
   });
@@ -265,14 +379,14 @@ function renameSheet(s) {
 
 async function newChatSheet() {
   sheet(async b => {
-    b.append(el("h2", "", "New chat"));
-    b.append(el("p", "lead", "Pick the folder Claude should work in."));
+    b.append(el("h2", "", tr("New chat")));
+    b.append(el("p", "lead", tr("Pick the folder Claude should work in.")));
     const list = el("div"); list.innerHTML = '<div class="skel"></div><div class="skel"></div>'; b.append(list);
     try {
       const d = await api("/api/projects");
       list.innerHTML = "";
-      list.append(opt("folder", "Browse folders…", "Any folder on this machine", () => browseSheet(d.home)));
-      list.append(opt("folder", "Home", d.home, () => startDraft(d.home)));
+      list.append(opt("folder", tr("Browse folders…"), tr("Any folder on this machine"), () => browseSheet(d.home)));
+      list.append(opt("folder", tr("Home"), d.home, () => startDraft(d.home)));
       for (const p of d.projects.slice(0, 12)) {
         const o = opt("folder", p.name, p.cwd, () => startDraft(p.cwd));
         o.querySelector(".oi").innerHTML = `<span style="font-weight:700;color:#fff">${esc(p.name[0]?.toUpperCase() || "?")}</span>`;
@@ -287,19 +401,19 @@ async function browseSheet(path) {
   let d;
   try { d = await api("/api/dirs?path=" + encodeURIComponent(path)); } catch (e) { return toast(e.message); }
   sheet(b => {
-    b.append(el("h2", "", "Choose folder"));
+    b.append(el("h2", "", tr("Choose folder")));
     b.append(el("div", "crumbs", esc(d.path) + (d.git ? "  · git" : "")));
-    const use = el("button", "primary", "Use this folder"); use.style.marginTop = "4px"; use.style.marginBottom = "8px";
+    const use = el("button", "primary", tr("Use this folder")); use.style.marginTop = "4px"; use.style.marginBottom = "8px";
     use.onclick = () => startDraft(d.path); b.append(use);
     if (d.parent) b.append(opt("back", "..", d.parent, () => browseSheet(d.parent)));
     for (const n of d.dirs) b.append(opt("folder", n, "", () => browseSheet(d.path.replace(/\/$/, "") + "/" + n)));
-    if (!d.dirs.length) b.append(el("p", "lead", "No subfolders."));
+    if (!d.dirs.length) b.append(el("p", "lead", tr("No subfolders.")));
   });
 }
 
 async function usageSheet() {
   sheet(async b => {
-    b.append(el("h2", "", "Usage"));
+    b.append(el("h2", "", tr("Usage")));
     const box = el("div"); box.innerHTML = '<div class="skel"></div><div class="skel"></div>'; b.append(box);
     try {
       const d = await api("/api/usage");
@@ -307,13 +421,13 @@ async function usageSheet() {
       if (d.quota?.windows?.length) {
         for (const w of d.quota.windows) {
           const used = Math.round(w.used), cls = used >= 85 ? "hi" : used >= 60 ? "mid" : "";
-          const reset = w.resets_at ? new Date(w.resets_at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
-          box.append(el("div", "meter", `<div class="top"><b>${esc(w.label)}</b><span>${100 - used}% left${reset ? " · resets " + esc(reset) : ""}</span></div>
+          const reset = w.resets_at ? new Date(w.resets_at).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+          box.append(el("div", "meter", `<div class="top"><b>${esc(tr(w.label))}</b><span>${tr("{p}% left", { p: 100 - used })}${reset ? " · " + esc(tr("resets {t}", { t: reset })) : ""}</span></div>
             <div class="track"><div class="fill ${cls}" style="width:${Math.min(100, used)}%"></div></div>`));
         }
-      } else box.append(el("div", "note", "Subscription limits unavailable: " + esc(d.quota_error || "unknown")));
-      box.append(el("div", "stats", `<div class="stat"><b>${d.spent.runs}</b><span>turns from this app</span></div>
-        <div class="stat"><b>$${d.spent.cost_usd.toFixed(2)}</b><span>est. API-equivalent cost</span></div>`));
+      } else box.append(el("div", "note", esc(tr("Subscription limits unavailable: {e}", { e: d.quota_error || "unknown" }))));
+      box.append(el("div", "stats", `<div class="stat"><b>${d.spent.runs}</b><span>${tr("turns from this app")}</span></div>
+        <div class="stat"><b>$${d.spent.cost_usd.toFixed(2)}</b><span>${tr("est. API-equivalent cost")}</span></div>`));
     } catch (e) { box.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
   });
 }
@@ -346,7 +460,7 @@ function closeChat() {
 
 function startDraft(cwd) {
   closeSheet();
-  S.chat = { id: null, cwd, info: { title: "New chat", project: cwd.split("/").filter(Boolean).pop() || "/", cwd }, items: [], running: false, draft: true };
+  S.chat = { id: null, cwd, info: { title: tr("New chat"), project: cwd.split("/").filter(Boolean).pop() || "/", cwd }, items: [], running: false, draft: true };
   S.attachments = []; renderAttachments();
   clearTimeout(followT);
   show("chat"); renderChatHead(); renderMessages(); updateComposer(); renderLiveBanner();
@@ -357,7 +471,7 @@ async function openChat(id) {
   stopStream();
   S.attachments = []; renderAttachments();
   const s = S.sessions.find(x => x.id === id);
-  S.chat = { id, cwd: s?.cwd, info: s || { title: "Chat", project: "" }, items: [], running: !!s?.running, total: 0, limit: 300 };
+  S.chat = { id, cwd: s?.cwd, info: s || { title: tr("Chat"), project: "" }, items: [], running: !!s?.running, total: 0, limit: 300 };
   show("chat"); renderChatHead();
   $("#msgs").innerHTML = '<div class="skel" style="height:60px;width:70%;margin-left:auto"></div><div class="skel" style="height:120px"></div><div class="skel" style="height:44px;width:50%;margin-left:auto"></div>';
   await reloadChat(true);
@@ -403,15 +517,15 @@ function followLive() {
 function renderLiveBanner() {
   const c = S.chat, b = $("#live-banner");
   if (!c?.info?.live) { b.hidden = true; return; }
-  const where = { terminal: "a terminal", desktop: "the Claude desktop app", sdk: "another app" }[c.info.live];
+  const where = whereText(c.info.live);
   b.hidden = false;
-  b.innerHTML = `<span class="live-dot${c.info.active ? "" : " idle"}"></span><span>${c.info.active ? "Claude is working" : "Open"} in ${where} — this view updates live.
-    What you send here is saved to the same chat; that window shows it once you reopen the chat there.</span>`;
+  b.innerHTML = `<span class="live-dot${c.info.active ? "" : " idle"}"></span><span>${esc(tr(c.info.active ? "Claude is working {where}" : "Open {where}", { where }))} —
+    ${tr("this view updates live. What you send here is saved to the same chat; that window shows it once you reopen the chat there.")}</span>`;
 }
 
 function renderChatHead() {
   const c = S.chat; if (!c) return;
-  $("#chat-title").textContent = c.info?.title || "Chat";
+  $("#chat-title").textContent = c.info?.title || tr("Chat");
   const sub = [c.info?.project, c.info?.branch ? "⎇ " + c.info.branch : null].filter(Boolean).join(" · ");
   $("#chat-sub").textContent = sub || shortPath(c.cwd);
 }
@@ -420,13 +534,13 @@ $("#btn-chat-more").onclick = () => {
   if (!c.id) return toast(shortPath(c.cwd));
   const s = S.sessions.find(x => x.id === c.id) || { ...c.info, id: c.id };
   sheet(b => {
-    b.append(el("h2", "", esc(s.title || "Chat")));
+    b.append(el("h2", "", esc(s.title || tr("Chat"))));
     b.append(el("p", "lead", esc(shortPath(c.cwd))));
-    b.append(opt("pin", s.pinned ? "Unpin" : "Pin to top", "", async () => { await setMeta(c.id, { pinned: !s.pinned }); closeSheet(); }));
-    b.append(opt("file", "Rename", "", () => renameSheet(s)));
-    b.append(opt("copy", "Copy resume command", `cd ${shortPath(c.cwd)} && claude --resume ${c.id}`, () => { copy(`cd ${c.cwd} && claude --resume ${c.id}`); closeSheet(); }));
-    b.append(opt("plus", "New chat in this folder", "", () => startDraft(c.cwd)));
-    b.append(opt("folder", s.hidden ? "Unarchive" : "Archive", "", async () => { await setMeta(c.id, { hidden: !s.hidden }); closeSheet(); }));
+    b.append(opt("pin", tr(s.pinned ? "Unpin" : "Pin to top"), "", async () => { await setMeta(c.id, { pinned: !s.pinned }); closeSheet(); }));
+    b.append(opt("file", tr("Rename"), "", () => renameSheet(s)));
+    b.append(opt("copy", tr("Copy resume command"), `cd ${shortPath(c.cwd)} && claude --resume ${c.id}`, () => { copy(`cd ${c.cwd} && claude --resume ${c.id}`); closeSheet(); }));
+    b.append(opt("plus", tr("New chat in this folder"), "", () => startDraft(c.cwd)));
+    b.append(opt("folder", tr(s.hidden ? "Unarchive" : "Archive"), "", async () => { await setMeta(c.id, { hidden: !s.hidden }); closeSheet(); }));
     deleteOpts(b, s);
   });
 };
@@ -455,7 +569,7 @@ function userMsgEl(text, opts = {}) {
   }
   const t = rest.join("\n").trim();
   if (t) { const b = el("div", "bubble" + (opts.queued ? " queued" : "") + (t.startsWith("$ ") ? " cmd" : "")); b.textContent = t; wrap.append(b); }
-  if (opts.queued) wrap.append(el("div", "meta", "queued — sends after the current turn"));
+  if (opts.queued) wrap.append(el("div", "meta", tr("queued — sends after the current turn")));
   return wrap;
 }
 function assistantEl(text, cont) {
@@ -477,7 +591,7 @@ function addStep(group, t) {
   s.addEventListener("toggle", () => {
     if (!s.open || s._filled) return; s._filled = true;
     if (t.detail) s.append(el("pre", "", esc(t.detail)));
-    if (t.output != null) s.append(el("pre", "out", esc(t.output || "(no output)")));
+    if (t.output != null) s.append(el("pre", "out", esc(t.output || tr("(no output)"))));
   }, { once: false });
   s._t = t;
   group.append(s); group._tools.push(t);
@@ -489,7 +603,7 @@ function setStepStatus(s, t) {
   const st = s.querySelector(".st");
   if (t.output == null && t.live) st.innerHTML = '<span class="spin" style="display:block;width:14px;height:14px;border-radius:50%;border:2px solid var(--hint);border-top-color:transparent;animation:spin .8s linear infinite"></span>';
   else st.innerHTML = t.error ? `<svg class="st err"><use href="#i-x"/></svg>` : `<svg class="st ok"><use href="#i-check"/></svg>`;
-  if (s._filled && t.output != null && !s.querySelector("pre.out")) s.append(el("pre", "out", esc(t.output || "(no output)")));
+  if (s._filled && t.output != null && !s.querySelector("pre.out")) s.append(el("pre", "out", esc(t.output || tr("(no output)"))));
 }
 function refreshSteps(group) {
   const ts = group._tools, n = ts.length;
@@ -497,7 +611,7 @@ function refreshSteps(group) {
   const names = Object.entries(counts).map(([k, v]) => v > 1 ? `${k} ×${v}` : k).join(", ");
   const busy = ts.some(t => t.live && t.output == null);
   const errs = ts.filter(t => t.error).length;
-  group.querySelector(".names").textContent = `${n} step${n > 1 ? "s" : ""} · ${names}${errs ? ` · ${errs} failed` : ""}`;
+  group.querySelector(".names").textContent = `${plural(n, "step", "steps", "шаг", "шага", "шагов")} · ${names}${errs ? " · " + tr("{n} failed", { n: errs }) : ""}`;
   group.querySelector(".spin").hidden = !busy;
 }
 
@@ -513,12 +627,12 @@ function renderMessages() {
   box.innerHTML = "";
   box.classList.toggle("quiet", refresh);
   if (!c.items.length && !c.running) {
-    box.append(el("div", "chat-empty", `<div class="logo">${icon("spark")}</div><h2>${c.draft ? "New chat" : "Empty chat"}</h2>
-      <div>Claude will work in</div><div class="path">${esc(shortPath(c.cwd))}</div>`));
+    box.append(el("div", "chat-empty", `<div class="logo">${icon("spark")}</div><h2>${tr(c.draft ? "New chat" : "Empty chat")}</h2>
+      <div>${tr("Claude will work in")}</div><div class="path">${esc(shortPath(c.cwd))}</div>`));
     renderSuggest(); return;
   }
   if (c.total > c.items.length) {
-    const b = el("button", "load-more", `Show earlier messages (${c.total - c.items.length})`);
+    const b = el("button", "load-more", tr("Show earlier messages ({n})", { n: c.total - c.items.length }));
     b.onclick = () => { c.limit = (c.limit || 300) + 500; const h = box.scrollHeight; reloadChat(false).then(() => box.scrollTop = box.scrollHeight - h); };
     box.append(b);
   }
@@ -550,7 +664,7 @@ async function startStream(after) {
   const c = S.chat; if (!c?.id) return;
   const ctl = new AbortController(); S.stream = ctl;
   S.live = { text: null, textNode: null, group: null, steps: {} };
-  setStatus("Working…");
+  setStatus(tr("Working…"));
   let seq = after;
   while (!ctl.signal.aborted && S.chat === c) {
     try {
@@ -612,11 +726,11 @@ function onEvent(ev) {
   const L = S.live, box = $("#msgs");
   box.querySelector(".chat-empty")?.remove();
   switch (ev.type) {
-    case "start": setStatus("Working…"); box.querySelectorAll(".bubble.queued").forEach((b, i) => { if (i === 0) { b.classList.remove("queued"); b.parentElement.querySelector(".meta")?.remove(); } }); break;
-    case "thinking": setStatus("Thinking…"); break;
-    case "waiting": setStatus(ev.text); break;
+    case "start": setStatus(tr("Working…")); box.querySelectorAll(".bubble.queued").forEach((b, i) => { if (i === 0) { b.classList.remove("queued"); b.parentElement.querySelector(".meta")?.remove(); } }); break;
+    case "thinking": setStatus(tr("Thinking…")); break;
+    case "waiting": setStatus(ev.where ? tr("Waiting for Claude to finish {where}…", { where: whereText(ev.where) }) : ev.text); break;
     case "delta":
-      liveTextEl(); L.text += ev.text; setStatus("Writing…");
+      liveTextEl(); L.text += ev.text; setStatus(tr("Writing…"));
       if (!mdTimer) mdTimer = setTimeout(() => { mdTimer = null; paintLiveText(false); }, 80);
       break;
     case "text":
@@ -637,7 +751,7 @@ function onEvent(ev) {
     case "error": box.append(el("div", "errcard", esc(ev.text))); haptic("err"); scrollBottom(); break;
     case "done": {
       const bits = [];
-      if (ev.stopped) bits.push("stopped");
+      if (ev.stopped) bits.push(tr("stopped"));
       if (ev.duration) bits.push(Math.round(ev.duration) + "s");
       if (ev.cost) bits.push("$" + ev.cost.toFixed(3));
       if (bits.length) box.append(el("div", "turnmeta", bits.join(" · ")));
@@ -658,7 +772,7 @@ function setStatus(text) {
 $("#btn-stop").onclick = async () => {
   const c = S.chat; if (!c?.id) return;
   haptic("medium");
-  try { await api(`/api/sessions/${c.id}/stop`, { body: {} }); toast("Stopping…"); } catch (e) { toast(e.message); }
+  try { await api(`/api/sessions/${c.id}/stop`, { body: {} }); toast(tr("Stopping…")); } catch (e) { toast(e.message); }
 };
 
 /* ---------- scrolling ---------- */
@@ -680,8 +794,8 @@ function hasContent() { return input.value.trim() || S.attachments.some(a => a.p
 function updateComposer() {
   const btn = $("#btn-send");
   const uploading = S.attachments.some(a => a.uploading);
-  if (hasContent()) { btn.innerHTML = icon("send"); btn.classList.remove("mic"); btn.setAttribute("aria-label", "Send"); }
-  else { btn.innerHTML = icon("mic"); btn.classList.add("mic"); btn.setAttribute("aria-label", "Dictate"); }
+  if (hasContent()) { btn.innerHTML = icon("send"); btn.classList.remove("mic"); btn.setAttribute("aria-label", tr("Send")); }
+  else { btn.innerHTML = icon("mic"); btn.classList.add("mic"); btn.setAttribute("aria-label", tr("Dictate")); }
   btn.disabled = uploading;
   btn.style.opacity = uploading ? .5 : 1;
   $("#lang-btn").textContent = S.lang.toUpperCase();
@@ -694,14 +808,14 @@ function renderSuggest() {
   const c = S.chat; if (!c || c.running || c.info?.active || input.value || S.attachments.length) return;
   const list = c.items?.length ? ["Continue", "Summarize where we are", "What should we do next?", "Run the tests"]
     : ["Explain this project", "What changed recently? (git log)", "Find TODOs and bugs"];
-  for (const s of list) { const b = el("button", "", esc(s)); b.onclick = () => { input.value = s; autosize(); updateComposer(); input.focus(); }; box.append(b); }
+  for (const s of list) { const label = tr(s); const b = el("button", "", esc(label)); b.onclick = () => { input.value = label; autosize(); updateComposer(); input.focus(); }; box.append(b); }
 }
 
 $("#btn-send").onclick = () => { if (hasContent()) send(); else startRecording(); };
 
 async function send() {
   const c = S.chat; if (!c) return;
-  if (S.attachments.some(a => a.uploading)) return toast("Wait for uploads to finish");
+  if (S.attachments.some(a => a.uploading)) return toast(tr("Wait for uploads to finish"));
   const text = input.value.trim();
   const files = S.attachments.filter(a => a.path).map(a => a.path);
   if (!text && !files.length) return;
@@ -718,7 +832,7 @@ async function send() {
   try {
     if (!c.id) {
       const d = await api("/api/sessions", { body: { cwd: c.cwd, text, files } });
-      c.id = d.id; c.draft = false; c.info.title = text.slice(0, 80) || "New chat";
+      c.id = d.id; c.draft = false; c.info.title = text.slice(0, 80) || tr("New chat");
       renderChatHead();
       startStream(0);
     } else {
@@ -731,7 +845,7 @@ async function send() {
       $("#msgs").lastElementChild?.remove();
       input.value = text; autosize(); S.attachments = sentAtt; renderAttachments(); updateComposer(); return;
     }
-    toast("Send failed: " + e.message); haptic("err");
+    toast(tr("Send failed: {e}", { e: e.message })); haptic("err");
     input.value = text; autosize(); S.attachments = sentAtt; renderAttachments(); updateComposer();
   }
 }
@@ -747,10 +861,10 @@ function confirmBox(msg) {
 $("#btn-attach").onclick = () => {
   haptic();
   sheet(b => {
-    b.append(el("h2", "", "Attach"));
-    b.append(el("p", "lead", "Claude can see photos and screenshots, and read any file you send."));
+    b.append(el("h2", "", tr("Attach")));
+    b.append(el("p", "lead", tr("Claude can see photos and screenshots, and read any file you send.")));
     const g = el("div", "grid3");
-    const tile = (ic, label, inputSel) => { const t = el("button", "tile", icon(ic) + esc(label)); t.onclick = () => { closeSheet(); $(inputSel).click(); }; return t; };
+    const tile = (ic, label, inputSel) => { const b = el("button", "tile", icon(ic) + esc(tr(label))); b.onclick = () => { closeSheet(); $(inputSel).click(); }; return b; };
     g.append(tile("camera", "Camera", "#f-camera"), tile("image", "Photos", "#f-photo"), tile("file", "File", "#f-file"));
     b.append(g);
   });
@@ -778,7 +892,7 @@ async function uploadFile(file) {
     const d = await api("/api/upload", { body: f, headers: { "X-Filename": encodeURIComponent(f.name || "file"), "Content-Type": "application/octet-stream" } });
     a.path = d.path; a.uploading = false;
     if (isImage) blobCache.set(d.path, Promise.resolve(a.url));
-  } catch (e) { toast("Upload failed: " + e.message); S.attachments = S.attachments.filter(x => x !== a); }
+  } catch (e) { toast(tr("Upload failed: {e}", { e: e.message })); S.attachments = S.attachments.filter(x => x !== a); }
   renderAttachments(); updateComposer();
 }
 function renderAttachments() {
@@ -795,7 +909,7 @@ function renderAttachments() {
 /* ---------- voice dictation ---------- */
 const LANGS = ["auto", "en", "ru"];
 function cycleLang() { S.lang = LANGS[(LANGS.indexOf(S.lang) + 1) % LANGS.length]; localStorage.setItem("dictLang", S.lang); haptic("sel");
-  toast({ auto: "Dictation: auto-detect language", en: "Dictation: English", ru: "Диктовка: русский" }[S.lang]); updateComposer(); }
+  toast(tr({ auto: "Dictation: auto-detect language", en: "Dictation: English", ru: "Dictation: Russian" }[S.lang])); updateComposer(); }
 $("#lang-btn").onclick = cycleLang;
 $("#rec-lang").onclick = cycleLang;
 
@@ -805,9 +919,9 @@ function pickMime() {
   return "";
 }
 async function startRecording() {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("Recording isn't supported in this Telegram version");
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(tr("Recording isn't supported in this Telegram version"));
   try { R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch { return toast("Microphone permission denied"); }
+  catch { return toast(tr("Microphone permission denied")); }
   haptic("medium");
   const mime = pickMime();
   R.rec = new MediaRecorder(R.stream, mime ? { mimeType: mime } : undefined);
@@ -857,14 +971,14 @@ async function finishRecording() {
   const blob = new Blob(R.chunks, { type });
   $("#rec").classList.add("busy"); $("#rec-time").textContent = "…";
   $("#rec-wave").getContext("2d").clearRect(0, 0, 9999, 999);
-  setRecLabel("Transcribing…");
+  setRecLabel(tr("Transcribing…"));
   try {
     const d = await api("/api/transcribe?lang=" + S.lang, { body: blob, headers: { "Content-Type": type } });
     restore();
-    if (!d.text) { toast("Didn't catch that — try again"); return; }
+    if (!d.text) { toast(tr("Didn't catch that — try again")); return; }
     input.value = (input.value ? input.value.replace(/\s*$/, " ") : "") + d.text;
     autosize(); updateComposer(); input.focus(); haptic("ok");
-  } catch (e) { restore(); toast("Transcription failed: " + e.message); haptic("err"); }
+  } catch (e) { restore(); toast(tr("Transcription failed: {e}", { e: e.message })); haptic("err"); }
 }
 function setRecLabel(t) {
   const cv = $("#rec-wave"), g = cv.getContext("2d");
