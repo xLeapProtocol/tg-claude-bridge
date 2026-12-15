@@ -50,3 +50,14 @@ Claude runs with `--dangerously-skip-permissions` by default (same as the old br
 | `webapp/` | The Mini App (vanilla JS) |
 | `transcribe.py` | Whisper speech-to-text worker |
 | `tg_send.py` | Lets Claude send files/notifications to your Telegram |
+
+### Read-aloud in call mode (optional)
+
+Call mode can speak Claude's replies with [Piper](https://github.com/OHF-Voice/piper1-gpl), fully offline:
+
+```bash
+.venv/bin/pip install piper-tts
+.venv/bin/python -m piper.download_voices --data-dir voices ru_RU-irina-medium en_US-lessac-medium
+```
+
+Voices are picked by script (Cyrillic → Russian). Override with `PIPER_VOICE_RU` / `PIPER_VOICE_EN`.

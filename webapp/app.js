@@ -58,6 +58,9 @@ const RU = {
   "Listening… just talk": "Говорите — я слушаю", "Listening…": "Слушаю…", "Claude is working…": "Claude работает…",
   "Muted": "Микрофон выключен", "Reading aloud is not supported here": "Озвучка не поддерживается в этом Telegram",
   "Read aloud: on": "Озвучка включена", "Read aloud: off": "Озвучка выключена",
+  "Nothing to stop": "Нечего останавливать", "Speaking… tap the circle to interrupt": "Говорю… нажмите на круг, чтобы прервать",
+  "Could not read aloud: {e}": "Не удалось озвучить: {e}", "text-to-speech not installed": "озвучка не установлена на ПК",
+  "speech synthesis failed": "ошибка синтеза речи",
   "Say “end call” to hang up": "Скажите «отбой», чтобы завершить звонок",
   "Copy resume command": "Копировать команду resume", "New chat in this folder": "Новый чат в этой папке",
   "queued — sends after the current turn": "в очереди — отправится после текущего ответа", "(no output)": "(нет вывода)",
@@ -1049,15 +1052,41 @@ const CALL = { on: false, muted: false, tts: localStorage.getItem("callTts") ===
 const JUNK_RE = /^(субтитры.*|продолжение следует.*|редактор субтитров.*|thanks for watching.*|thank you for watching.*)$/i;
 const HANGUP_RE = /^(отбой|заверши(ть)? звонок|положи трубку|end call|hang up)[.!]?$/i;
 
-$("#btn-call").onclick = () => { haptic("medium"); startCall(); };
+/* Replies are spoken by the server (Piper, offline) and played through one <audio> element.
+   Phones only allow sound after a tap, so the element is "unlocked" with silence on the first tap. */
+const CALL_AUDIO = new Audio();
+const SILENT_WAV = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+function unlockAudio() {
+  if (CALL_AUDIO.dataset.unlocked) return;
+  CALL_AUDIO.src = SILENT_WAV;
+  CALL_AUDIO.play().then(() => { CALL_AUDIO.dataset.unlocked = "1"; }).catch(() => {});
+}
+CALL_AUDIO.addEventListener("playing", () => { if (CALL_AUDIO.src !== SILENT_WAV) { CALL.speaking = true; callState(); } });
+["ended", "pause", "error"].forEach(ev => CALL_AUDIO.addEventListener(ev, () => { if (CALL.speaking) { CALL.speaking = false; callState(); } }));
+function stopSpeaking() { CALL.speakSeq = (CALL.speakSeq || 0) + 1; try { CALL_AUDIO.pause(); } catch {} CALL.speaking = false; }
+
+$("#btn-call").onclick = () => { haptic("medium"); unlockAudio(); startCall(); };
+$("#call-orb").onclick = () => { if (CALL.speaking) { stopSpeaking(); callState(); haptic("sel"); } };
 $("#call-end").onclick = () => endCall();
 $("#call-mute").onclick = () => { CALL.muted = !CALL.muted; if (CALL.muted) CALL.talking = false; haptic("sel"); callButtons(); callState(); };
 $("#call-tts").onclick = () => {
-  if (!window.speechSynthesis) return toast(tr("Reading aloud is not supported here"));
-  CALL.tts = !CALL.tts; localStorage.setItem("callTts", CALL.tts ? "1" : "0"); if (!CALL.tts) speechSynthesis.cancel();
-  haptic("sel"); callButtons(); toast(tr(CALL.tts ? "Read aloud: on" : "Read aloud: off"));
+  unlockAudio();
+  CALL.tts = !CALL.tts; localStorage.setItem("callTts", CALL.tts ? "1" : "0");
+  if (!CALL.tts) stopSpeaking();
+  haptic("sel"); callButtons(); callState();
+  toast(tr(CALL.tts ? "Read aloud: on" : "Read aloud: off"));
+  if (CALL.tts) speak(tr("Read aloud: on"));
 };
-$("#call-stop").onclick = () => $("#btn-stop").onclick();
+$("#call-stop").onclick = async () => {
+  stopSpeaking();
+  const c = S.chat;
+  if (!c?.id || !c.running) { callState(tr("Nothing to stop"), "listen"); setTimeout(() => callState(), 1500); return; }
+  haptic("medium"); $("#call-stop").classList.add("busy");
+  callState(tr("Stopping…"), "work");
+  try { await api(`/api/sessions/${c.id}/stop`, { body: {} }); }
+  catch (e) { toast(e.message); }
+  setTimeout(() => $("#call-stop").classList.remove("busy"), 1500);
+};
 
 async function startCall() {
   if (!S.chat || CALL.on) return;
@@ -1086,7 +1115,7 @@ function endCall() {
   micIdle();
   try { CALL.ctx?.close(); } catch {}
   try { CALL.wake?.release(); } catch {}
-  try { window.speechSynthesis?.cancel(); } catch {}
+  stopSpeaking();
   $("#call").hidden = true; updateBackButton(); haptic("medium");
 }
 
@@ -1098,8 +1127,9 @@ function callButtons() {
 function callState(text, mode) {
   if (!CALL.on) return;
   const working = !!S.chat?.running;
-  if (!text) text = CALL.muted ? tr("Muted") : CALL.talking ? tr("Listening…") : working ? tr("Claude is working…") : tr("Listening… just talk");
-  if (!mode) mode = CALL.muted ? "muted" : CALL.talking ? "talk" : working ? "work" : "listen";
+  if (!text) text = CALL.speaking ? tr("Speaking… tap the circle to interrupt") : CALL.muted ? tr("Muted") : CALL.talking ? tr("Listening…") : working ? tr("Claude is working…") : tr("Listening… just talk");
+  if (!mode) mode = CALL.speaking ? "speak" : CALL.muted ? "muted" : CALL.talking ? "talk" : working ? "work" : "listen";
+  $("#call-stop").classList.toggle("dim", !working);
   $("#call-state").textContent = text;
   $("#call-orb").className = "orb " + mode;
 }
@@ -1133,7 +1163,7 @@ function vadLoop() {
     if (!CALL.talking) CALL.noise = CALL.noise * 0.995 + rms * 0.005;   // follows the room's background level
     const loud = rms > Math.max(0.015, CALL.noise * 3);
     orb.style.setProperty("--lvl", Math.min(1, rms / 0.12).toFixed(3));
-    const listening = !CALL.muted && !window.speechSynthesis?.speaking;
+    const listening = !CALL.muted && !CALL.speaking;
     const seg = CALL.seg;
     if (seg && listening) {
       if (loud) {
@@ -1190,13 +1220,23 @@ function callPaint() {
   b.querySelector(".md").replaceWith(renderMd(CALL.done + CALL.part));
   if (stick) feed.scrollTop = feed.scrollHeight;
 }
-function speak(md) {
-  if (!CALL.tts || !window.speechSynthesis || !md) return;
+async function speak(md) {
+  if (!CALL.tts || !md || !CALL.on) return;
   const plain = md.replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_|~-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
-  const u = new SpeechSynthesisUtterance(plain);
-  u.lang = /[а-яё]/i.test(plain) ? "ru-RU" : "en-US";
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+    .replace(/https?:\/\/\S+/g, " ").replace(/[#>*_|~]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 1400);
+  if (!plain) return;
+  stopSpeaking();
+  const seq = CALL.speakSeq;
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { Authorization: "tma " + initData, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: plain }) });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(tr(d.error || `HTTP ${r.status}`)); }
+    const url = URL.createObjectURL(await r.blob());
+    if (seq !== CALL.speakSeq || !CALL.on) return URL.revokeObjectURL(url);
+    CALL_AUDIO.src = url;
+    CALL_AUDIO.onended = () => URL.revokeObjectURL(url);
+    await CALL_AUDIO.play();
+  } catch (e) { CALL.speaking = false; toast(tr("Could not read aloud: {e}", { e: e.message })); callState(); }
 }
 function callEvent(ev) {
   switch (ev.type) {

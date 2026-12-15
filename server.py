@@ -73,6 +73,7 @@ MAX_UPLOAD = 50 * 1024 * 1024
 SEND_SCRIPT = os.path.join(ROOT, "tg_send.py")
 VENV_PY = os.path.join(ROOT, ".venv", "bin", "python")
 TRANSCRIBE_SCRIPT = os.path.join(ROOT, "transcribe.py")
+TTS_SCRIPT = os.path.join(ROOT, "tts.py")
 AUDIO_EXTS = {".oga", ".ogg", ".opus", ".mp3", ".m4a", ".wav", ".webm", ".flac"}
 
 
@@ -1032,6 +1033,49 @@ class Transcriber:
 
 
 TRANSCRIBER = Transcriber()
+
+
+class Speaker:
+    """Keeps one `tts.py --serve` process (Piper voices loaded) alive for call mode."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen | None = None
+
+    @property
+    def available(self) -> bool:
+        return os.path.isfile(VENV_PY) and os.path.isfile(TTS_SCRIPT) and bool(glob.glob(os.path.join(ROOT, "voices", "*.onnx")))
+
+    def run(self, text: str, lang: str = "") -> bytes | None:
+        if not self.available:
+            return None
+        out = os.path.join(UPLOAD_DIR, f".tts-{uuid.uuid4().hex}.wav")
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        with self.lock:
+            try:
+                if not (self.proc and self.proc.poll() is None):
+                    self.proc = subprocess.Popen([VENV_PY, TTS_SCRIPT, "--serve"], stdin=subprocess.PIPE,
+                                                 stdout=subprocess.PIPE, text=True, bufsize=1, cwd=ROOT)
+                self.proc.stdin.write(json.dumps({"text": text, "out": out, "lang": lang}) + "\n")
+                self.proc.stdin.flush()
+                res = json.loads(self.proc.stdout.readline() or "{}")
+                if not res.get("ok"):
+                    log("tts failed:", res.get("error"))
+                    return None
+                with open(out, "rb") as f:
+                    return f.read()
+            except (OSError, ValueError) as e:
+                self.proc = None
+                log("tts failed:", e)
+                return None
+            finally:
+                try:
+                    os.remove(out)
+                except OSError:
+                    pass
+
+
+SPEAKER = Speaker()
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp"}
 
 
@@ -1123,6 +1167,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.upload()
             if path == "/api/transcribe":
                 return self.transcribe()
+            if path == "/api/tts":
+                return self.tts()
             data = self.body_json()
             if path == "/api/sessions":
                 return self.new_session(data)
@@ -1300,6 +1346,20 @@ class Handler(BaseHTTPRequestHandler):
                 f.write(chunk)
                 remaining -= len(chunk)
         self.json({"path": dest, "name": name, "size": n - remaining})
+
+    def tts(self):
+        data = self.body_json()
+        text = re.sub(r"\s+", " ", str(data.get("text") or "")).strip()[:1500]
+        if not text:
+            return self.err(400, "empty text")
+        if not SPEAKER.available:
+            return self.err(501, "text-to-speech not installed")
+        t0 = time.time()
+        audio = SPEAKER.run(text, str(data.get("lang") or ""))
+        if audio is None:
+            return self.err(500, "speech synthesis failed")
+        log(f"tts {len(text)} chars in {time.time() - t0:.1f}s")
+        self._send(200, audio, "audio/wav", {"Cache-Control": "no-store"})
 
     def transcribe(self):
         """Dictation: body is the recorded audio, ?lang=en|ru|auto. Returns text."""

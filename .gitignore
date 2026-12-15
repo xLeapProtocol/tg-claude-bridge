@@ -24,3 +24,4 @@ __pycache__/
 .miniapp_state.json
 .uploads/
 .trash/
+voices/
