@@ -282,7 +282,7 @@ def _index_file(path: str) -> dict:
         info["git_branch"] = (e.get("gitBranch") if e.get("gitBranch") not in (None, "", "HEAD") else None) or info["git_branch"]
         msg = e.get("message") or {}
         if t == "user":
-            if e.get("isMeta"):
+            if e.get("isMeta") or e.get("isCompactSummary"):
                 continue
             txt = "\n".join(_clean_user_text(x) for x in _user_texts(msg.get("content")))
             txt = _label_attachments(txt.strip())
@@ -608,13 +608,33 @@ def _result_text(content) -> str:
     return "\n".join(parts)
 
 
+def _compact_text(parts: list[str]) -> str:
+    """The summary Claude Code writes when it compacts a chat, minus its boilerplate."""
+    txt = "\n".join(parts)
+    txt = re.sub(r"<system-reminder>.*?</system-reminder>", "", txt, flags=re.S)
+    txt = re.sub(r"^This session is being continued from a previous conversation[^\n]*\n+", "", txt.strip())
+    txt = re.split(r"\n+If you need specific details from before compaction", txt)[0]
+    return txt.strip()
+
+
 def read_transcript(path: str) -> list[dict]:
     """Turn a session .jsonl into display items:
     {role:user|assistant, text} and {role:tool, id, name, summary, detail, output, error}."""
     items: list[dict] = []
     tools: dict[str, dict] = {}
+    boundary: dict = {}
     for e in _iter_lines(path):
         t = e.get("type")
+        if t == "system" and e.get("subtype") == "compact_boundary":
+            boundary = e.get("compactMetadata") or {}
+            continue
+        if t == "user" and e.get("isCompactSummary") and not e.get("isSidechain"):
+            items.append({"role": "system", "kind": "compact", "ts": e.get("timestamp"),
+                          "text": _compact_text(_user_texts((e.get("message") or {}).get("content"))),
+                          "trigger": boundary.get("trigger"), "pre": boundary.get("preTokens"),
+                          "post": boundary.get("postTokens"), "id": e.get("uuid")})
+            boundary = {}
+            continue
         if t not in ("user", "assistant") or e.get("isSidechain"):
             continue
         msg = e.get("message") or {}

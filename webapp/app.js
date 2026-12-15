@@ -52,6 +52,8 @@ const RU = {
     "этот экран обновляется в реальном времени. Отправленное отсюда сохраняется в тот же чат; то окно покажет это, когда вы заново откроете там чат.",
   "Scratch session": "Scratch-сессия", "A fresh empty folder — for quick questions and experiments": "Новая пустая папка — для быстрых вопросов и экспериментов",
   "a new scratch folder (created on send)": "новая scratch-папка (создастся при отправке)",
+  "Context compacted": "Контекст сжат", "{a} → {b} tokens": "{a} → {b} токенов", "automatic": "автоматически", "manual": "вручную",
+  "Claude summarised the earlier part of this chat to free up memory. This is what it kept:": "Claude сжал начало этого чата, чтобы освободить память. Вот что он сохранил:",
   "Copy resume command": "Копировать команду resume", "New chat in this folder": "Новый чат в этой папке",
   "queued — sends after the current turn": "в очереди — отправится после текущего ответа", "(no output)": "(нет вывода)",
   "{n} failed": "{n} с ошибкой", "Empty chat": "Пустой чат", "Claude will work in": "Claude будет работать в",
@@ -577,6 +579,21 @@ function userMsgEl(text, opts = {}) {
   if (opts.queued) wrap.append(el("div", "meta", tr("queued — sends after the current turn")));
   return wrap;
 }
+const kTok = (n) => (n >= 1000 ? Math.round(n / 1000) + "K" : String(n));
+/* Context compaction: a highlighted system note, the summary hidden until tapped. */
+function sysNoteEl(it) {
+  const d = el("details", "sysnote");
+  const meta = [it.pre && it.post ? tr("{a} → {b} tokens", { a: kTok(it.pre), b: kTok(it.post) }) : null,
+    it.trigger ? tr(it.trigger === "auto" ? "automatic" : "manual") : null].filter(Boolean).join(" · ");
+  d.innerHTML = `<summary><span class="si">🗜</span><span class="st">${tr("Context compacted")}</span>
+    <span class="sm">${esc(meta)}</span><svg class="chev"><use href="#i-chev"/></svg></summary>`;
+  d.addEventListener("toggle", () => {
+    if (!d.open || d._filled) return; d._filled = true;
+    const lead = el("div", "lead", tr("Claude summarised the earlier part of this chat to free up memory. This is what it kept:"));
+    d.append(lead, renderMd(it.text || ""));
+  });
+  return d;
+}
 function assistantEl(text, cont) {
   const w = el("div", "msg assistant" + (cont ? " cont" : ""));
   w.append(el("div", "av", icon("spark")));
@@ -627,7 +644,7 @@ function renderMessages() {
   // and the reader keeps their place and any steps they opened.
   const refresh = box.childElementCount > 0 && !box.querySelector(".skel");
   const stick = nearBottom(160), top = box.scrollTop;
-  const openSteps = new Set([...box.querySelectorAll("details.step[open]")].map(d => d.dataset.id));
+  const openSteps = new Set([...box.querySelectorAll("details.step[open], details.sysnote[open]")].map(d => d.dataset.id));
   const openGroups = new Set([...box.querySelectorAll("details.steps[open]")].map(d => d.dataset.first));
   box.innerHTML = "";
   box.classList.toggle("quiet", refresh);
@@ -650,6 +667,10 @@ function renderMessages() {
       prevRole = "tool"; continue;
     }
     group = null;
+    if (it.role === "system") {
+      const n = sysNoteEl(it); n.dataset.id = it.id; if (openSteps.has(it.id)) n.open = true;
+      box.append(n); prevRole = "system"; continue;
+    }
     if (it.role === "user") box.append(userMsgEl(it.text));
     else box.append(assistantEl(it.text, prevRole === "assistant" || prevRole === "tool"));
     prevRole = it.role;

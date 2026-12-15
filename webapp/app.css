@@ -282,3 +282,16 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 .msgs.quiet .msg, .msgs.quiet .steps, .msgs.quiet .errcard { animation: none !important; }
 .bubble.cmd { font: 12.5px/1.45 var(--mono); }
 #btn-lang { margin-left: auto; }
+
+/* context compaction note */
+.sysnote { margin: 16px 4px; border: 1.5px dashed color-mix(in srgb, var(--accent) 65%, transparent); border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
+.sysnote > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; }
+.sysnote > summary::-webkit-details-marker { display: none; }
+.sysnote .si { font-size: 16px; }
+.sysnote .st { color: var(--accent); font-weight: 650; font-size: 14px; white-space: nowrap; }
+.sysnote .sm { color: var(--hint); font-size: 12px; margin-left: auto; text-align: right; }
+.sysnote .chev { width: 16px; height: 16px; color: var(--hint); flex: none; transition: transform .2s; }
+.sysnote[open] .chev { transform: rotate(90deg); }
+.sysnote .lead { padding: 10px 14px 0; border-top: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); color: var(--hint); font-size: 13px; }
+.sysnote .md { padding: 4px 14px 12px; font-size: 14px; max-height: 60vh; overflow: auto; }
