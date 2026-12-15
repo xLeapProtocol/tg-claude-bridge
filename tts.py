@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""Offline text-to-speech for the Mini App's call mode (Piper).
+"""Text-to-speech for the Mini App's call mode.
 
-    python tts.py --serve      # JSON lines on stdin: {"text": "...", "out": "/path.wav", "lang": "ru"|"en"|""}
-                               # answers {"ok": true} or {"error": "..."} per line
+    python tts.py --serve      # JSON lines on stdin: {"text": "...", "out": "/path/base", "voice": "irina"}
+                               # answers {"ok": true, "path": "...", "mime": "..."} or {"error": "..."}
 
-Voices live in ./voices (or $PIPER_VOICES): ru_RU-irina-medium and en_US-lessac-medium by default;
-download them with  python -m piper.download_voices --data-dir voices ru_RU-irina-medium en_US-lessac-medium
+Voices
+  irina      Piper, offline (ru_RU-irina-medium; English text uses en_US-lessac-medium)
+  svetlana   Microsoft Edge neural voice, online: ru-RU-SvetlanaNeural (English text: Ava Multilingual)
+  indian     Microsoft Edge neural voice, online: en-IN-PrabhatNeural; Russian is transliterated
+             to Latin so he reads it with an Indian accent
+
+The online voices send the text to Microsoft's speech service; they are used only when picked.
+Piper voices live in ./voices (or $PIPER_VOICES):
+  python -m piper.download_voices --data-dir voices ru_RU-irina-medium en_US-lessac-medium
 """
+import asyncio
 import json
 import os
 import re
@@ -18,31 +26,74 @@ warnings.filterwarnings("ignore")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOICE_DIR = os.environ.get("PIPER_VOICES", os.path.join(HERE, "voices"))
-VOICES = {"ru": os.environ.get("PIPER_VOICE_RU", "ru_RU-irina-medium"),
-          "en": os.environ.get("PIPER_VOICE_EN", "en_US-lessac-medium")}
+PIPER = {"ru": os.environ.get("PIPER_VOICE_RU", "ru_RU-irina-medium"),
+         "en": os.environ.get("PIPER_VOICE_EN", "en_US-lessac-medium")}
+EDGE = {"svetlana": {"ru": "ru-RU-SvetlanaNeural", "en": "en-US-AvaMultilingualNeural"},
+        "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"}}
 _loaded = {}
 
+_TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+               ["a", "b", "v", "g", "d", "ye", "yo", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r",
+                "s", "t", "u", "f", "kh", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya"]))
+_CONS = set("бвгджзклмнпрстфхцчшщ")
 
-def voice(lang: str):
+
+def translit(text: str) -> str:
+    def word(w: str) -> str:
+        out = []
+        for i, c in enumerate(w):
+            lo = c.lower()
+            r = _TR.get(lo, c)
+            if lo == "е" and i and w[i - 1].lower() in _CONS:
+                r = "e"
+            out.append(r.capitalize() if c.isupper() and r else r)
+        return "".join(out)
+    return re.sub(r"\w+", lambda m: word(m.group()), text)
+
+
+def lang_of(text: str) -> str:
+    return "ru" if re.search(r"[а-яё]", text, re.I) else "en"
+
+
+def piper(text: str, base: str) -> tuple[str, str]:
+    lang = lang_of(text)
     if lang not in _loaded:
         from piper import PiperVoice
-        _loaded[lang] = PiperVoice.load(os.path.join(VOICE_DIR, VOICES[lang] + ".onnx"))
-    return _loaded[lang]
+        _loaded[lang] = PiperVoice.load(os.path.join(VOICE_DIR, PIPER[lang] + ".onnx"))
+    from piper import SynthesisConfig
+    path = base + ".wav"
+    with wave.open(path, "wb") as wf:
+        _loaded[lang].synthesize_wav(text, wf, syn_config=SynthesisConfig(noise_scale=0.75, noise_w_scale=0.9))
+    return path, "audio/wav"
 
 
-def synth(text: str, out: str, lang: str = ""):
-    if lang not in VOICES:
-        lang = "ru" if re.search(r"[а-яё]", text, re.I) else "en"
-    with wave.open(out, "wb") as wf:
-        voice(lang).synthesize_wav(text, wf)
+def edge(text: str, base: str, voice: str) -> tuple[str, str]:
+    import edge_tts
+    lang = lang_of(text)
+    if voice == "indian" and lang == "ru":
+        text = translit(text)
+    path = base + ".mp3"
+    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE[voice][lang]).save(path), timeout=30))
+    if os.path.getsize(path) < 1000:
+        raise RuntimeError("empty audio from edge-tts")
+    return path, "audio/mpeg"
+
+
+def synth(text: str, base: str, voice: str = "irina") -> tuple[str, str]:
+    if voice in EDGE:
+        try:
+            return edge(text, base, voice)
+        except Exception as e:  # offline / blocked: fall back to the local voice
+            sys.stderr.write(f"edge-tts failed ({e}); using piper\n")
+    return piper(text, base)
 
 
 def serve():
     for line in sys.stdin:
         try:
             req = json.loads(line)
-            synth(req["text"], req["out"], req.get("lang") or "")
-            res = {"ok": True}
+            path, mime = synth(req["text"], req["out"], req.get("voice") or "irina")
+            res = {"ok": True, "path": path, "mime": mime}
         except Exception as e:  # keep serving
             res = {"error": f"{type(e).__name__}: {e}"}
         sys.stdout.write(json.dumps(res) + "\n")
@@ -53,4 +104,6 @@ if __name__ == "__main__":
     if "--serve" in sys.argv:
         serve()
     else:
-        synth(" ".join(a for a in sys.argv[1:] if not a.startswith("--")) or "Привет", "out.wav")
+        args = [a for a in sys.argv[1:] if not a.startswith("--")]
+        v = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--voice=")), "irina")
+        print(synth(" ".join(args) or "Привет", "out", v))

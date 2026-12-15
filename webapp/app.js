@@ -58,6 +58,9 @@ const RU = {
   "Listening… just talk": "Говорите — я слушаю", "Listening…": "Слушаю…", "Claude is working…": "Claude работает…",
   "Muted": "Микрофон выключен", "Reading aloud is not supported here": "Озвучка не поддерживается в этом Telegram",
   "Read aloud: on": "Озвучка включена", "Read aloud: off": "Озвучка выключена",
+  "Voice": "Голос", "Irina": "Ирина", "Svetlana": "Светлана", "Prabhat (Indian)": "Прабхат (индус)",
+  "offline, on your PC": "офлайн, на ПК", "natural · via Microsoft": "натуральный · через Microsoft",
+  "Indian accent · via Microsoft": "индийский акцент · через Microsoft", "Hi! This is how I will sound.": "Привет! Вот так я буду звучать.",
   "Audio": "Звук", "Microphone": "Микрофон", "Sound output": "Вывод звука", "System default": "Системный",
   "Microphone {n}": "Микрофон {n}", "Output {n}": "Выход {n}", "Microphone changed": "Микрофон переключён", "Sound output changed": "Вывод звука переключён",
   "This phone picks the sound output itself: connect headphones (wired or Bluetooth) and replies play there; disconnect them for the speaker.":
@@ -1102,6 +1105,20 @@ async function devicePicker() {
       box.append(b);
     });
   };
+  // reply voice
+  const curVoice = localStorage.getItem("ttsVoice") || "irina";
+  box.append(el("div", "pk-h", esc(tr("Voice"))));
+  for (const [id, name, sub] of [["irina", tr("Irina"), tr("offline, on your PC")],
+                                 ["svetlana", tr("Svetlana"), tr("natural · via Microsoft")],
+                                 ["indian", tr("Prabhat (Indian)"), tr("Indian accent · via Microsoft")]]) {
+    const b = el("button", "pk" + (id === curVoice ? " on" : ""), `<span>${esc(name)} <small>${esc(sub)}</small></span>${id === curVoice ? "<b>✓</b>" : ""}`);
+    b.onclick = () => {
+      haptic("sel"); localStorage.setItem("ttsVoice", id); box.hidden = true;
+      if (!CALL.tts) { CALL.tts = true; localStorage.setItem("callTts", "1"); callButtons(); }
+      speak(tr("Hi! This is how I will sound."));
+    };
+    box.append(b);
+  }
   if (ins.length) section(tr("Microphone"), ins, curIn, "in", switchMic);
   if (canPickOutput && outs.length > 1) section(tr("Sound output"), outs, curOut, "out", async id => {
     localStorage.setItem("outId", id);
@@ -1290,7 +1307,7 @@ async function speak(md) {
   const seq = CALL.speakSeq;
   try {
     const r = await fetch("/api/tts", { method: "POST", headers: { Authorization: "tma " + initData, "Content-Type": "application/json" },
-      body: JSON.stringify({ text: plain }) });
+      body: JSON.stringify({ text: plain, voice: localStorage.getItem("ttsVoice") || "irina" }) });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(tr(d.error || `HTTP ${r.status}`)); }
     const url = URL.createObjectURL(await r.blob());
     if (seq !== CALL.speakSeq || !CALL.on) return URL.revokeObjectURL(url);

@@ -357,3 +357,4 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 .call-pick .pk b { color: var(--accent); }
 .call-pick .pk-note { font-size: 13px; color: #a9a9b0; padding: 8px 10px 6px; line-height: 1.4; }
 .cbtn { width: 64px; }
+.call-pick .pk small { color: #8c8c94; font-size: 12px; margin-left: 4px; }

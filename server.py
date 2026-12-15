@@ -1046,33 +1046,36 @@ class Speaker:
     def available(self) -> bool:
         return os.path.isfile(VENV_PY) and os.path.isfile(TTS_SCRIPT) and bool(glob.glob(os.path.join(ROOT, "voices", "*.onnx")))
 
-    def run(self, text: str, lang: str = "") -> bytes | None:
+    def run(self, text: str, voice: str = "irina") -> tuple[bytes, str] | None:
         if not self.available:
             return None
-        out = os.path.join(UPLOAD_DIR, f".tts-{uuid.uuid4().hex}.wav")
+        out = os.path.join(UPLOAD_DIR, f".tts-{uuid.uuid4().hex}")
+        path = None
         os.makedirs(UPLOAD_DIR, exist_ok=True)
         with self.lock:
             try:
                 if not (self.proc and self.proc.poll() is None):
                     self.proc = subprocess.Popen([VENV_PY, TTS_SCRIPT, "--serve"], stdin=subprocess.PIPE,
                                                  stdout=subprocess.PIPE, text=True, bufsize=1, cwd=ROOT)
-                self.proc.stdin.write(json.dumps({"text": text, "out": out, "lang": lang}) + "\n")
+                self.proc.stdin.write(json.dumps({"text": text, "out": out, "voice": voice}) + "\n")
                 self.proc.stdin.flush()
                 res = json.loads(self.proc.stdout.readline() or "{}")
                 if not res.get("ok"):
                     log("tts failed:", res.get("error"))
                     return None
-                with open(out, "rb") as f:
-                    return f.read()
+                path = res["path"]
+                with open(path, "rb") as f:
+                    return f.read(), res.get("mime") or "audio/wav"
             except (OSError, ValueError) as e:
                 self.proc = None
                 log("tts failed:", e)
                 return None
             finally:
-                try:
-                    os.remove(out)
-                except OSError:
-                    pass
+                for f in glob.glob(out + ".*"):
+                    try:
+                        os.remove(f)
+                    except OSError:
+                        pass
 
 
 SPEAKER = Speaker()
@@ -1355,11 +1358,15 @@ class Handler(BaseHTTPRequestHandler):
         if not SPEAKER.available:
             return self.err(501, "text-to-speech not installed")
         t0 = time.time()
-        audio = SPEAKER.run(text, str(data.get("lang") or ""))
-        if audio is None:
+        voice = str(data.get("voice") or "irina")
+        if voice not in ("irina", "svetlana", "indian"):
+            voice = "irina"
+        res = SPEAKER.run(text, voice)
+        if res is None:
             return self.err(500, "speech synthesis failed")
-        log(f"tts {len(text)} chars in {time.time() - t0:.1f}s")
-        self._send(200, audio, "audio/wav", {"Cache-Control": "no-store"})
+        audio, mime = res
+        log(f"tts {voice} {len(text)} chars in {time.time() - t0:.1f}s")
+        self._send(200, audio, mime, {"Cache-Control": "no-store"})
 
     def transcribe(self):
         """Dictation: body is the recorded audio, ?lang=en|ru|auto. Returns text."""
