@@ -23,6 +23,19 @@ if (tg) {
   });
 }
 
+/* Some Telegram themes pair a light button colour with white text: pick black or white
+   for the bubble text from the actual accent colour so your messages always read. */
+function fixAccentContrast() {
+  const probe = el("div"); probe.style.color = "var(--accent)"; document.body.append(probe);
+  const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g); probe.remove();
+  if (!m) return;
+  const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  document.documentElement.style.setProperty("--accent-text", lum > 0.45 ? "#111111" : "#ffffff");
+}
+fixAccentContrast();
+tg?.onEvent?.("themeChanged", fixAccentContrast);
+
 async function api(path, opts = {}) {
   const headers = { Authorization: "tma " + initData, ...(opts.headers || {}) };
   let body = opts.body;
@@ -421,7 +434,7 @@ function userMsgEl(text, opts = {}) {
     wrap.append(th);
   }
   const t = rest.join("\n").trim();
-  if (t) { const b = el("div", "bubble" + (opts.queued ? " queued" : "")); b.textContent = t; wrap.append(b); }
+  if (t) { const b = el("div", "bubble" + (opts.queued ? " queued" : "") + (t.startsWith("$ ") ? " cmd" : "")); b.textContent = t; wrap.append(b); }
   if (opts.queued) wrap.append(el("div", "meta", "queued — sends after the current turn"));
   return wrap;
 }
@@ -469,8 +482,16 @@ function refreshSteps(group) {
 }
 
 function renderMessages() {
-  const box = $("#msgs"); box.innerHTML = "";
+  const box = $("#msgs");
   const c = S.chat;
+  // Refreshes (live-follow, end of a turn) swap the content in one go: no fade-in,
+  // and the reader keeps their place and any steps they opened.
+  const refresh = box.childElementCount > 0 && !box.querySelector(".skel");
+  const stick = nearBottom(160), top = box.scrollTop;
+  const openSteps = new Set([...box.querySelectorAll("details.step[open]")].map(d => d.dataset.id));
+  const openGroups = new Set([...box.querySelectorAll("details.steps[open]")].map(d => d.dataset.first));
+  box.innerHTML = "";
+  box.classList.toggle("quiet", refresh);
   if (!c.items.length && !c.running) {
     box.append(el("div", "chat-empty", `<div class="logo">${icon("spark")}</div><h2>${c.draft ? "New chat" : "Empty chat"}</h2>
       <div>Claude will work in</div><div class="path">${esc(shortPath(c.cwd))}</div>`));
@@ -484,8 +505,10 @@ function renderMessages() {
   let group = null, prevRole = null;
   for (const it of c.items) {
     if (it.role === "tool") {
-      if (!group) { group = stepsEl(); box.append(group); }
-      addStep(group, it); prevRole = "tool"; continue;
+      if (!group) { group = stepsEl(); group.dataset.first = it.id; group.open = openGroups.has(it.id); box.append(group); }
+      const st = addStep(group, it); st.dataset.id = it.id;
+      if (openSteps.has(it.id)) st.open = true;
+      prevRole = "tool"; continue;
     }
     group = null;
     if (it.role === "user") box.append(userMsgEl(it.text));
@@ -493,6 +516,10 @@ function renderMessages() {
     prevRole = it.role;
   }
   renderSuggest();
+  if (refresh) {
+    if (stick) box.scrollTop = box.scrollHeight; else box.scrollTop = top;
+    requestAnimationFrame(() => box.classList.remove("quiet"));
+  }
 }
 
 /* ---------- live streaming ---------- */
@@ -567,6 +594,7 @@ function onEvent(ev) {
   switch (ev.type) {
     case "start": setStatus("Working…"); box.querySelectorAll(".bubble.queued").forEach((b, i) => { if (i === 0) { b.classList.remove("queued"); b.parentElement.querySelector(".meta")?.remove(); } }); break;
     case "thinking": setStatus("Thinking…"); break;
+    case "waiting": setStatus(ev.text); break;
     case "delta":
       liveTextEl(); L.text += ev.text; setStatus("Writing…");
       if (!mdTimer) mdTimer = setTimeout(() => { mdTimer = null; paintLiveText(false); }, 80);
@@ -675,16 +703,7 @@ async function send() {
       startStream(0);
     } else {
       const wasRunning = c.running && S.stream;
-      let d;
-      try { d = await api(`/api/sessions/${c.id}/send`, { body: { text, files } }); }
-      catch (e) {
-        if (e.message !== "open_elsewhere") throw e;
-        const where = e.data.where === "terminal" ? "a terminal" : "the Claude desktop app";
-        const msg = (e.data.busy ? `Claude is working on this chat in ${where} right now. ` : `This chat is open in ${where}. `) +
-          "That window won't show this message until you reopen the chat there. Send anyway?";
-        if (!(await confirmBox(msg))) { e.message = "cancelled"; throw e; }
-        d = await api(`/api/sessions/${c.id}/send`, { body: { text, files, force: true } });
-      }
+      const d = await api(`/api/sessions/${c.id}/send`, { body: { text, files, force: true } });
       if (!wasRunning) startStream(d.seq);
     }
   } catch (e) {

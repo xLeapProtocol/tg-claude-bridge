@@ -276,3 +276,7 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 .live-banner { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--hint); padding: 2px 4px 8px; line-height: 1.35; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; margin-top: 4px; animation: pulse 1.4s infinite; }
 .live-dot.idle { background: var(--hint); animation: none; }
+
+/* no entrance animation when a chat is re-rendered in place */
+.msgs.quiet .msg, .msgs.quiet .steps, .msgs.quiet .errcard { animation: none !important; }
+.bubble.cmd { font: 12.5px/1.45 var(--mono); }

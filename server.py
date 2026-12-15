@@ -205,7 +205,16 @@ _index_cache: dict[str, tuple[float, int, dict]] = {}
 _index_lock = threading.Lock()
 
 
+_BASH_IN = re.compile(r"<bash-input>(.*?)</bash-input>", re.S)
+_BASH_OUT = re.compile(r"<bash-(stdout|stderr)>(.*?)</bash-\1>", re.S)
+
+
 def _clean_user_text(text: str) -> str:
+    b = _BASH_IN.search(text)
+    if b:  # a command the user ran in the desktop app's terminal: show it like a shell line
+        out = "\n".join(m.group(2).strip() for m in _BASH_OUT.finditer(text) if m.group(2).strip())
+        out = re.sub(r"\[(No output was captured|The user typed into).*?\]", "", out, flags=re.S).strip()
+        return "$ " + b.group(1).strip() + ("\n" + _short_block(out, 600) if out else "")
     m = _CMD.search(text)
     if m:
         args = _CMD_ARGS.search(text)
@@ -334,11 +343,14 @@ def live_sessions() -> dict[str, dict]:
                 d = json.load(fh)
             pid = int(d["pid"])
             with open(f"/proc/{pid}/stat") as fh:
-                start = fh.read().rsplit(")", 1)[1].split()[19]
+                fields = fh.read().rsplit(")", 1)[1].split()
+            start, ppid = fields[19], int(fields[1])
         except (OSError, ValueError, KeyError, IndexError):
             continue
         if str(d.get("procStart") or start) != start or d.get("kind") != "interactive":
             continue
+        if ppid == os.getpid():
+            continue  # a turn this server started from the Mini App, not another window
         ep = d.get("entrypoint") or ""
         where = "terminal" if ep == "cli" else "desktop" if "desktop" in ep else "sdk"
         prev = out.get(d.get("sessionId"))
@@ -607,11 +619,29 @@ class Runner:
                 except queue.Empty:
                     break
                 self.stopped = False
+                self._wait_for_other_window()
+                if self.stopped:
+                    continue
                 self._run_once(text)
                 self.is_new = False
         finally:
             self.running = False
             self.emit({"type": "idle"})
+
+    def _wait_for_other_window(self):
+        """If Claude is mid-turn on this chat in the desktop app or a terminal, wait for that
+        turn to end so the two don't write the same transcript at once."""
+        told = False
+        deadline = time.time() + 1800
+        while not self.stopped and time.time() < deadline:
+            lv = live_sessions().get(self.sid)
+            if not lv or lv.get("status") in (None, "idle"):
+                return
+            if not told:
+                where = "a terminal" if lv["where"] == "terminal" else "the desktop app"
+                self.emit({"type": "waiting", "text": f"Waiting for Claude to finish in {where}…"})
+                told = True
+            time.sleep(2)
 
     def _run_once(self, text: str):
         if not CLAUDE_BIN:
@@ -1056,12 +1086,6 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             return self.err(400, "empty message")
         r = RUNNERS.get(sid)
-        lv = live_sessions().get(sid)
-        if lv and not data.get("force") and not (r and r.running):
-            # The chat is open in a terminal or the desktop app. That window keeps its own copy of
-            # the conversation, so it won't see this turn until the chat is reopened there.
-            return self.json({"error": "open_elsewhere", "where": lv["where"],
-                              "busy": lv.get("status") not in (None, "idle")}, 409)
         if r is None:
             path = find_session_file(sid)
             if not path:
