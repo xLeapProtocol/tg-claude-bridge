@@ -212,7 +212,12 @@ _BASH_IN = re.compile(r"<bash-input>(.*?)</bash-input>", re.S)
 _BASH_OUT = re.compile(r"<bash-(stdout|stderr)>(.*?)</bash-\1>", re.S)
 
 
+CALL_NOTE = ("[Call mode: the user is on a voice call and reads your reply on their phone. Answer briefly and "
+             "conversationally, lead with the result, and before longer work say in one line what you are about to do.]")
+
+
 def _clean_user_text(text: str) -> str:
+    text = text.replace("\n" + CALL_NOTE, "").replace(CALL_NOTE, "")
     b = _BASH_IN.search(text)
     if b:  # a command the user ran in the desktop app's terminal: show it like a shell line
         out = "\n".join(m.group(2).strip() for m in _BASH_OUT.finditer(text) if m.group(2).strip())
@@ -1224,6 +1229,8 @@ class Handler(BaseHTTPRequestHandler):
         text = self._attach(text, files)
         if not text:
             return self.err(400, "empty message")
+        if data.get("call"):
+            text += "\n" + CALL_NOTE
         r = RUNNERS.get(sid)
         if r is None:
             path = find_session_file(sid)
@@ -1244,6 +1251,8 @@ class Handler(BaseHTTPRequestHandler):
         text = self._attach((data.get("text") or "").strip(), data.get("files") or [])
         if not text:
             return self.err(400, "empty message")
+        if data.get("call"):
+            text += "\n" + CALL_NOTE
         if data.get("scratch"):
             cwd = make_scratch_dir()
         else:

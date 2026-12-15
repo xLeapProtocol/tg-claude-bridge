@@ -54,6 +54,11 @@ const RU = {
   "a new scratch folder (created on send)": "новая scratch-папка (создастся при отправке)",
   "Context compacted": "Контекст сжат", "{a} → {b} tokens": "{a} → {b} токенов", "automatic": "автоматически", "manual": "вручную",
   "Claude summarised the earlier part of this chat to free up memory. This is what it kept:": "Claude сжал начало этого чата, чтобы освободить память. Вот что он сохранил:",
+  "Call Claude": "Позвонить Claude", "Mute": "Микрофон", "Read aloud": "Озвучка", "End": "Завершить",
+  "Listening… just talk": "Говорите — я слушаю", "Listening…": "Слушаю…", "Claude is working…": "Claude работает…",
+  "Muted": "Микрофон выключен", "Reading aloud is not supported here": "Озвучка не поддерживается в этом Telegram",
+  "Read aloud: on": "Озвучка включена", "Read aloud: off": "Озвучка выключена",
+  "Say “end call” to hang up": "Скажите «отбой», чтобы завершить звонок",
   "Copy resume command": "Копировать команду resume", "New chat in this folder": "Новый чат в этой папке",
   "queued — sends after the current turn": "в очереди — отправится после текущего ответа", "(no output)": "(нет вывода)",
   "{n} failed": "{n} с ошибкой", "Empty chat": "Пустой чат", "Claude will work in": "Claude будет работать в",
@@ -450,9 +455,10 @@ function show(view) {
 }
 function updateBackButton() {
   if (!tg?.BackButton) return;
-  (!$("#sheet-wrap").hidden || !$("#chat").hidden) ? tg.BackButton.show() : tg.BackButton.hide();
+  (!$("#sheet-wrap").hidden || !$("#chat").hidden || !$("#call").hidden) ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function goBack() {
+  if (CALL.on) return endCall();
   if (!$("#viewer").hidden) return $("#viewer").hidden = true;
   if (!$("#sheet-wrap").hidden) return closeSheet();
   if (!$("#chat").hidden) { closeChat(); }
@@ -749,6 +755,7 @@ function paintLiveText(final) {
 }
 
 function onEvent(ev) {
+  if (CALL.on) { try { callEvent(ev); } catch (e) { console.error(e); } }
   const L = S.live, box = $("#msgs");
   box.querySelector(".chat-empty")?.remove();
   switch (ev.type) {
@@ -839,7 +846,7 @@ function renderSuggest() {
 
 $("#btn-send").onclick = () => { if (hasContent()) send(); else startRecording(); };
 
-async function send() {
+async function send(opts = {}) {
   const c = S.chat; if (!c) return;
   if (S.attachments.some(a => a.uploading)) return toast(tr("Wait for uploads to finish"));
   const text = input.value.trim();
@@ -857,13 +864,13 @@ async function send() {
 
   try {
     if (!c.id) {
-      const d = await api("/api/sessions", { body: { cwd: c.cwd, scratch: !c.cwd && c.scratch, text, files } });
+      const d = await api("/api/sessions", { body: { cwd: c.cwd, scratch: !c.cwd && c.scratch, text, files, call: !!opts.call } });
       c.id = d.id; c.cwd = d.cwd || c.cwd; c.draft = false; c.info.title = text.slice(0, 80) || tr("New chat");
       renderChatHead();
       startStream(0);
     } else {
       const wasRunning = c.running && S.stream;
-      const d = await api(`/api/sessions/${c.id}/send`, { body: { text, files, force: true } });
+      const d = await api(`/api/sessions/${c.id}/send`, { body: { text, files, force: true, call: !!opts.call } });
       if (!wasRunning) startStream(d.seq);
     }
   } catch (e) {
@@ -1011,6 +1018,195 @@ function setRecLabel(t) {
   cv.width = cv.clientWidth * devicePixelRatio; cv.height = 32 * devicePixelRatio;
   g.fillStyle = getComputedStyle(document.body).color; g.font = `${14 * devicePixelRatio}px -apple-system, Roboto, sans-serif`;
   g.textBaseline = "middle"; g.fillText(t, 0, cv.height / 2);
+}
+
+/* =================================================================
+   CALL MODE — talk hands-free; Claude's progress and replies show as text
+   ================================================================= */
+const CALL = { on: false, muted: false, tts: localStorage.getItem("callTts") === "1", stream: null, ctx: null, an: null,
+  seg: null, talking: false, speechMs: 0, silentMs: 0, noise: 0.01, raf: null, timer: null, t0: 0, wake: null,
+  cur: null, done: "", part: "", paintT: null };
+const JUNK_RE = /^(субтитры.*|продолжение следует.*|редактор субтитров.*|thanks for watching.*|thank you for watching.*)$/i;
+const HANGUP_RE = /^(отбой|заверши(ть)? звонок|положи трубку|end call|hang up)[.!]?$/i;
+
+$("#btn-call").onclick = () => { haptic("medium"); startCall(); };
+$("#call-end").onclick = () => endCall();
+$("#call-mute").onclick = () => { CALL.muted = !CALL.muted; if (CALL.muted) CALL.talking = false; haptic("sel"); callButtons(); callState(); };
+$("#call-tts").onclick = () => {
+  if (!window.speechSynthesis) return toast(tr("Reading aloud is not supported here"));
+  CALL.tts = !CALL.tts; localStorage.setItem("callTts", CALL.tts ? "1" : "0"); if (!CALL.tts) speechSynthesis.cancel();
+  haptic("sel"); callButtons(); toast(tr(CALL.tts ? "Read aloud: on" : "Read aloud: off"));
+};
+$("#call-stop").onclick = () => $("#btn-stop").onclick();
+
+async function startCall() {
+  if (!S.chat || CALL.on) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(tr("Recording isn't supported in this Telegram version"));
+  try { CALL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { return toast(tr("Microphone permission denied")); }
+  Object.assign(CALL, { on: true, muted: false, t0: Date.now(), talking: false, noise: 0.01, cur: null, done: "", part: "" });
+  $("#call-feed").innerHTML = ""; $("#call-heard").textContent = tr("Say “end call” to hang up");
+  $("#call-title").textContent = S.chat.info?.title || "Claude";
+  $("#call").hidden = false; updateBackButton();
+  try { CALL.wake = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    CALL.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = CALL.ctx.createMediaStreamSource(CALL.stream);
+    CALL.an = CALL.ctx.createAnalyser(); CALL.an.fftSize = 1024; src.connect(CALL.an);
+  } catch { endCall(); return toast(tr("Recording isn't supported in this Telegram version")); }
+  CALL.timer = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000); $("#call-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 500);
+  callButtons(); newSegment(); vadLoop(); callState();
+}
+
+function endCall() {
+  if (!CALL.on) return;
+  CALL.on = false;
+  cancelAnimationFrame(CALL.raf); clearInterval(CALL.timer); clearTimeout(CALL.paintT);
+  const seg = CALL.seg; CALL.seg = null; if (seg) { seg.keep = false; try { seg.rec.stop(); } catch {} }
+  CALL.stream?.getTracks().forEach(t => t.stop());
+  try { CALL.ctx?.close(); } catch {}
+  try { CALL.wake?.release(); } catch {}
+  try { window.speechSynthesis?.cancel(); } catch {}
+  $("#call").hidden = true; updateBackButton(); haptic("medium");
+}
+
+function callButtons() {
+  const m = $("#call-mute"); m.classList.toggle("on", CALL.muted);
+  m.querySelector("use").setAttribute("href", CALL.muted ? "#i-micoff" : "#i-mic");
+  $("#call-tts").classList.toggle("on", CALL.tts);
+}
+function callState(text, mode) {
+  if (!CALL.on) return;
+  const working = !!S.chat?.running;
+  if (!text) text = CALL.muted ? tr("Muted") : CALL.talking ? tr("Listening…") : working ? tr("Claude is working…") : tr("Listening… just talk");
+  if (!mode) mode = CALL.muted ? "muted" : CALL.talking ? "talk" : working ? "work" : "listen";
+  $("#call-state").textContent = text;
+  $("#call-orb").className = "orb " + mode;
+}
+
+/* The mic records continuously in segments; a segment is sent once you pause after speaking. */
+function newSegment() {
+  if (!CALL.on) return;
+  const mime = pickMime();
+  const rec = new MediaRecorder(CALL.stream, mime ? { mimeType: mime } : undefined);
+  const seg = { rec, chunks: [], t0: Date.now(), keep: false };
+  rec.ondataavailable = e => e.data.size && seg.chunks.push(e.data);
+  rec.onstop = () => { if (seg.keep) callTranscribe(seg); };
+  rec.start(250);
+  CALL.seg = seg; CALL.speechMs = 0; CALL.silentMs = 0;
+}
+function cutSegment(keep) {
+  const seg = CALL.seg; if (!seg) return;
+  seg.keep = keep; CALL.seg = null;
+  try { seg.rec.stop(); } catch {}
+  newSegment();
+}
+function vadLoop() {
+  const buf = new Float32Array(CALL.an.fftSize); let last = performance.now();
+  const orb = $("#call-orb");
+  const loop = () => {
+    if (!CALL.on) return;
+    const now = performance.now(), dt = Math.min(200, now - last); last = now;
+    CALL.an.getFloatTimeDomainData(buf);
+    let sum = 0; for (const v of buf) sum += v * v;
+    const rms = Math.sqrt(sum / buf.length);
+    if (!CALL.talking) CALL.noise = CALL.noise * 0.995 + rms * 0.005;   // follows the room's background level
+    const loud = rms > Math.max(0.015, CALL.noise * 3);
+    orb.style.setProperty("--lvl", Math.min(1, rms / 0.12).toFixed(3));
+    const listening = !CALL.muted && !window.speechSynthesis?.speaking;
+    const seg = CALL.seg;
+    if (seg && listening) {
+      if (loud) {
+        CALL.speechMs += dt; CALL.silentMs = 0;
+        if (!CALL.talking && CALL.speechMs > 250) { CALL.talking = true; callState(); }
+      } else {
+        CALL.silentMs += dt;
+        if (!CALL.talking) CALL.speechMs = Math.max(0, CALL.speechMs - dt / 2);
+      }
+      if (CALL.talking && (CALL.silentMs > 1300 || Date.now() - seg.t0 > 120000)) { CALL.talking = false; cutSegment(true); callState(); }
+      else if (!CALL.talking && Date.now() - seg.t0 > 20000) cutSegment(false);   // drop long silence
+    } else if (seg && Date.now() - seg.t0 > 3000) { CALL.talking = false; cutSegment(false); }
+    CALL.raf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+async function callTranscribe(seg) {
+  const type = (seg.rec.mimeType || "audio/webm").split(";")[0];
+  const blob = new Blob(seg.chunks, { type });
+  if (blob.size < 3000 || !CALL.on) return;
+  callState(tr("Transcribing…"), "work");
+  let text = "";
+  try {
+    const d = await api("/api/transcribe?lang=" + S.lang, { body: blob, headers: { "Content-Type": type } });
+    text = (d.text || "").trim();
+  } catch (e) { callState(tr("Transcription failed: {e}", { e: e.message }), "muted"); setTimeout(() => callState(), 2500); return; }
+  if (!CALL.on) return;
+  if (!text || JUNK_RE.test(text)) return callState();
+  if (HANGUP_RE.test(text)) return endCall();
+  $("#call-heard").textContent = "«" + text + "»";
+  callBubble("user", text);
+  input.value = text; autosize();
+  await send({ call: true });
+  callState();
+}
+
+function callBubble(who, text) {
+  const feed = $("#call-feed");
+  const b = el("div", "cmsg " + who);
+  if (who === "user") b.textContent = text;
+  else { b.append(el("div", "csteps")); b.append(renderMd(text || "")); }
+  feed.append(b); feed.scrollTop = feed.scrollHeight;
+  return b;
+}
+function callCur() {
+  if (!CALL.cur) { CALL.cur = callBubble("claude", ""); CALL.done = ""; CALL.part = ""; }
+  return CALL.cur;
+}
+function callPaint() {
+  clearTimeout(CALL.paintT); CALL.paintT = null;
+  const b = callCur(), feed = $("#call-feed");
+  const stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
+  b.querySelector(".md").replaceWith(renderMd(CALL.done + CALL.part));
+  if (stick) feed.scrollTop = feed.scrollHeight;
+}
+function speak(md) {
+  if (!CALL.tts || !window.speechSynthesis || !md) return;
+  const plain = md.replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_|~-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
+  const u = new SpeechSynthesisUtterance(plain);
+  u.lang = /[а-яё]/i.test(plain) ? "ru-RU" : "en-US";
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function callEvent(ev) {
+  switch (ev.type) {
+    case "start": CALL.cur = null; callCur(); callState(tr("Claude is working…"), "work"); break;
+    case "thinking": callState(tr("Thinking…"), "work"); break;
+    case "waiting": callState(ev.where ? tr("Waiting for Claude to finish {where}…", { where: whereText(ev.where) }) : ev.text, "work"); break;
+    case "tool": {
+      const name = ev.name.replace(/^mcp__\w+?__/, "");
+      const st = el("div", "cstep", `<span>${TOOL_ICONS[ev.name] || "🔧"}</span><b>${esc(name)}</b><small>${esc(ev.summary || "")}</small><i class="cs-spin"></i>`);
+      st.dataset.id = ev.id;
+      const list = callCur().querySelector(".csteps"); list.append(st);
+      callState(`${TOOL_ICONS[ev.name] || "🔧"} ${name} ${ev.summary || ""}`.trim(), "work");
+      if (CALL.part) { CALL.done += CALL.part + "\n\n"; CALL.part = ""; }
+      break;
+    }
+    case "tool_result": {
+      const st = CALL.cur?.querySelector(`.cstep[data-id="${CSS.escape(ev.id || "")}"] i`);
+      if (st) st.className = ev.error ? "cs-err" : "cs-ok";
+      break;
+    }
+    case "delta": callCur(); CALL.part += ev.text; callState(tr("Writing…"), "work"); if (!CALL.paintT) CALL.paintT = setTimeout(callPaint, 120); break;
+    case "text": callCur(); CALL.done += ev.text + "\n\n"; CALL.part = ""; callPaint(); break;
+    case "error": callCur().append(el("div", "errcard", esc(ev.text))); break;
+    case "done": {
+      callPaint(); const reply = CALL.done.trim(); CALL.cur = null;
+      if (!ev.stopped) { haptic("ok"); speak(reply); }
+      setTimeout(() => callState(), 50);
+      break;
+    }
+  }
 }
 
 /* ---------- viewport ---------- */

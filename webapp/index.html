@@ -32,6 +32,9 @@
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4.2-2 1.4a11 11 0 0 0 6.3 6.3l1.4-2 4.2 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="currentColor"/></symbol>
+  <symbol id="i-micoff" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.5c.6 4.8 3.7 7.9 8.5 8.5-4.8.6-7.9 3.7-8.5 8.5-.6-4.8-3.7-7.9-8.5-8.5 4.8-.6 7.9-3.7 8.5-8.5z" fill="currentColor"/></symbol>
 </svg>
 
@@ -74,6 +77,7 @@
       <div class="t" id="chat-title" data-i18n>Chat</div>
       <div class="s" id="chat-sub"></div>
     </div>
+    <button class="icon-btn" id="btn-call" data-i18n-aria="Call Claude" aria-label="Call Claude"><svg><use href="#i-phone"/></svg></button>
     <button class="icon-btn" id="btn-chat-more" data-i18n-aria="More" aria-label="More"><svg><use href="#i-more"/></svg></button>
   </header>
   <div class="msgs" id="msgs"></div>
@@ -114,6 +118,25 @@
   <div class="sheet-bg" id="sheet-bg"></div>
   <div class="sheet" id="sheet"><div class="grip"></div><div id="sheet-body"></div></div>
 </div>
+
+<!-- Call mode: talk hands-free, read Claude's progress and replies -->
+<section class="call" id="call" hidden>
+  <header class="call-head">
+    <div class="call-who"><b id="call-title">Claude</b><span id="call-time">0:00</span></div>
+  </header>
+  <div class="call-feed" id="call-feed"></div>
+  <div class="call-stage">
+    <div class="orb" id="call-orb"><div class="orb-core"><svg><use href="#i-spark"/></svg></div></div>
+    <div class="call-state" id="call-state"></div>
+    <div class="call-heard" id="call-heard"></div>
+  </div>
+  <footer class="call-ctrl">
+    <button class="cbtn" id="call-mute"><svg><use href="#i-mic"/></svg><span data-i18n>Mute</span></button>
+    <button class="cbtn" id="call-tts"><svg><use href="#i-speaker"/></svg><span data-i18n>Read aloud</span></button>
+    <button class="cbtn" id="call-stop"><svg><use href="#i-stop"/></svg><span data-i18n>Stop</span></button>
+    <button class="cbtn end" id="call-end"><svg><use href="#i-phone"/></svg><span data-i18n>End</span></button>
+  </footer>
+</section>
 
 <!-- Image viewer -->
 <div class="viewer" id="viewer" hidden><img id="viewer-img" alt=""></div>
