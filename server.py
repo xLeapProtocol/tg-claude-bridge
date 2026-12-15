@@ -55,6 +55,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ROOT, "webapp")
 STATE_FILE = os.path.join(ROOT, ".miniapp_state.json")
 UPLOAD_DIR = os.path.join(ROOT, ".uploads")
+TRASH_DIR = os.path.join(ROOT, ".trash")
+TRASH_DAYS = float(os.environ.get("TRASH_DAYS", "30"))
+SCRATCH_ROOT = os.path.realpath(os.path.expanduser("~/.config/Claude/scratch-workspaces"))
 PROJECTS_DIR = os.path.expanduser(os.environ.get("CLAUDE_PROJECTS_DIR", "~/.claude/projects"))
 CREDENTIALS_FILE = os.path.expanduser("~/.claude/.credentials.json")
 
@@ -400,6 +403,7 @@ def list_sessions() -> list[dict]:
             "title": _short(meta.get("title") or drec.get("title") or info["title"] or "Untitled", 120),
             "cwd": info["cwd"],
             "project": _project_name(info["cwd"]),
+            "scratch": bool(info["cwd"] and os.path.realpath(info["cwd"]).startswith(SCRATCH_ROOT + os.sep)),
             "preview": _short(info["last"] or "", 160),
             "last_role": info["last_role"],
             "count": info["count"],
@@ -432,6 +436,99 @@ def find_session_file(sid: str) -> str | None:
         return None
     hits = glob.glob(os.path.join(PROJECTS_DIR, "*", sid + ".jsonl"))
     return max(hits, key=os.path.getmtime) if hits else None
+
+
+def _scratch_dir(cwd: str | None) -> str | None:
+    """The chat's working folder if it is a desktop-app scratch workspace, else None."""
+    if not cwd:
+        return None
+    real = os.path.realpath(cwd)
+    if not real.startswith(SCRATCH_ROOT + os.sep) or not os.path.isdir(real):
+        return None
+    return real
+
+
+def _other_chats_in(folder: str, sid: str) -> int:
+    n = 0
+    for path in glob.glob(os.path.join(PROJECTS_DIR, "*", "*.jsonl")):
+        if os.path.splitext(os.path.basename(path))[0] == sid:
+            continue
+        try:
+            cwd = _index_file(path).get("cwd")
+        except Exception:
+            continue
+        if cwd and (os.path.realpath(cwd) + os.sep).startswith(folder + os.sep):
+            n += 1
+    return n
+
+
+def delete_session(sid: str, with_folder: bool) -> dict:
+    """Move a chat's history (and optionally its scratch folder) into TRASH_DIR.
+    Nothing is erased here; purge_trash() drops entries after TRASH_DAYS."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", sid):
+        raise ValueError("bad session id")
+    r = RUNNERS.get(sid)
+    if r and r.running:
+        raise ValueError("Claude is still working in this chat — stop it first")
+    if sid in live_sessions():
+        raise ValueError("This chat is open in another window — close it there first")
+    files = glob.glob(os.path.join(PROJECTS_DIR, "*", sid + ".jsonl"))
+    if not files:
+        raise KeyError("no such session")
+    cwd = None
+    for f in files:
+        try:
+            cwd = cwd or _index_file(f).get("cwd")
+        except Exception:
+            pass
+    dest = os.path.join(TRASH_DIR, datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + sid)
+    os.makedirs(dest, exist_ok=True)
+    moved = []
+    for f in files:
+        proj = os.path.basename(os.path.dirname(f))
+        tdir = os.path.join(dest, "projects", proj)
+        os.makedirs(tdir, exist_ok=True)
+        shutil.move(f, os.path.join(tdir, os.path.basename(f)))
+        moved.append(f)
+        side = os.path.join(os.path.dirname(f), sid)  # subagent / tool-result folder
+        if os.path.isdir(side):
+            shutil.move(side, os.path.join(tdir, sid))
+            moved.append(side)
+    folder = _scratch_dir(cwd) if with_folder else None
+    if folder and _other_chats_in(folder, sid) == 0:
+        shutil.move(folder, os.path.join(dest, "scratch"))
+        moved.append(folder)
+    else:
+        folder = None
+    with open(os.path.join(dest, "restore.json"), "w") as fh:
+        json.dump({"sid": sid, "deleted": time.time(), "cwd": cwd, "moved": moved,
+                   "scratch": folder}, fh, indent=1)
+    RUNNERS.pop(sid, None)
+    with _state_lock:
+        _state["meta"].pop(sid, None)
+    save_state()
+    with _index_lock:
+        for f in files:
+            _index_cache.pop(f, None)
+    log(f"deleted {sid[:8]} -> {dest}")
+    return {"ok": True, "trash": dest, "folder": bool(folder)}
+
+
+def purge_trash():
+    cutoff = time.time() - TRASH_DAYS * 86400
+    for d in glob.glob(os.path.join(TRASH_DIR, "*")):
+        try:
+            if os.path.getmtime(d) < cutoff:
+                shutil.rmtree(d)
+                log(f"trash: purged {os.path.basename(d)}")
+        except OSError as e:
+            log(f"trash purge failed for {d}: {e}")
+
+
+def _purge_loop():
+    while True:
+        purge_trash()
+        time.sleep(6 * 3600)
 
 
 def _short(s: str, n: int) -> str:
@@ -989,11 +1086,18 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body_json()
             if path == "/api/sessions":
                 return self.new_session(data)
-            m = re.fullmatch(r"/api/sessions/([\w-]+)/(send|stop|meta)", path)
+            m = re.fullmatch(r"/api/sessions/([\w-]+)/(send|stop|meta|delete)", path)
             if m:
                 sid, action = m.groups()
                 if action == "send":
                     return self.send_msg(sid, data)
+                if action == "delete":
+                    try:
+                        return self.json(delete_session(sid, bool(data.get("folder"))))
+                    except ValueError as e:
+                        return self.err(409, str(e))
+                    except KeyError:
+                        return self.err(404, "no such session")
                 if action == "stop":
                     r = RUNNERS.get(sid)
                     if r:
@@ -1219,6 +1323,7 @@ def main():
     if os.environ.get("BOT_POLLING", "1") != "0":
         threading.Thread(target=bot_loop, daemon=True, name="bot").start()
     TRANSCRIBER.warm()
+    threading.Thread(target=_purge_loop, daemon=True, name="trash").start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     srv.daemon_threads = True
     log(f"listening on http://127.0.0.1:{PORT}")

@@ -239,6 +239,7 @@ html.light .hljs-title, html.light .hljs-title.function_ { color: #2563eb } html
 .sheet .lead { color: var(--hint); font-size: 14px; margin: 0 0 14px; }
 .opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 10px; border-radius: 14px; }
 .opt:active { background: var(--card); }
+.opt.danger b, .opt.danger .oi { color: var(--danger); }
 .opt .oi { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--card); flex: none; color: var(--accent); }
 .opt .ot { flex: 1; min-width: 0; }
 .opt .ot b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -227,7 +227,26 @@ function chatActions(s) {
     b.append(opt("file", "Rename", "", () => renameSheet(s)));
     b.append(opt("copy", "Copy session id", "claude --resume " + s.id, () => { copy(s.id); closeSheet(); }));
     b.append(opt("folder", s.hidden ? "Unarchive" : "Archive", "Hide from the list (nothing is deleted)", async () => { await setMeta(s.id, { hidden: !s.hidden }); closeSheet(); }));
+    deleteOpts(b, s);
   });
+}
+function deleteOpts(b, s) {
+  b.append(opt("trash", "Delete chat", "History goes to the trash on the PC for 30 days", () => deleteChat(s, false), "danger"));
+  if (s.scratch) b.append(opt("trash", "Delete chat + scratch folder", "Also bins the files Claude made in it", () => deleteChat(s, true), "danger"));
+}
+async function deleteChat(s, folder) {
+  const name = s.title || "this chat";
+  const msg = `Delete “${name}”?\n\n` + (folder ? "The chat history and its scratch folder go" : "The chat history goes") +
+    " to the trash on your PC (kept 30 days). The Claude desktop app may still list it.";
+  if (!(await confirmBox(msg))) return;
+  let r;
+  try {
+    r = await api(`/api/sessions/${s.id}/delete`, { body: { folder } });
+  } catch (e) { haptic("err"); return toast(e.message); }
+  haptic("ok"); closeSheet();
+  if (S.chat?.id === s.id) closeChat();
+  await loadSessions(true);
+  toast(folder && !r.folder ? "Chat moved to trash; folder kept (another chat uses it)" : "Moved to trash");
 }
 async function setMeta(id, meta) {
   await api(`/api/sessions/${id}/meta`, { body: meta });
@@ -408,6 +427,7 @@ $("#btn-chat-more").onclick = () => {
     b.append(opt("copy", "Copy resume command", `cd ${shortPath(c.cwd)} && claude --resume ${c.id}`, () => { copy(`cd ${c.cwd} && claude --resume ${c.id}`); closeSheet(); }));
     b.append(opt("plus", "New chat in this folder", "", () => startDraft(c.cwd)));
     b.append(opt("folder", s.hidden ? "Unarchive" : "Archive", "", async () => { await setMeta(c.id, { hidden: !s.hidden }); closeSheet(); }));
+    deleteOpts(b, s);
   });
 };
 

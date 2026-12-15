@@ -23,3 +23,4 @@ __pycache__/
 # Mini App runtime state
 .miniapp_state.json
 .uploads/
+.trash/
