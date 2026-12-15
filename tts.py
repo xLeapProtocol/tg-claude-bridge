@@ -8,7 +8,9 @@ Voices
   irina      Piper, offline (ru_RU-irina-medium; English text uses en_US-lessac-medium)
   svetlana   Microsoft Edge neural voice, online: ru-RU-SvetlanaNeural (English text: Ava Multilingual)
   indian     Microsoft Edge neural voice, online: en-IN-PrabhatNeural; Russian is transliterated
-             to Latin so he reads it with an Indian accent
+             to Latin so he reads it with a light Indian accent
+  madhur     Microsoft Edge Hindi voice hi-IN-MadhurNeural; Russian is written in Devanagari,
+             so it comes out with a strong Indian accent
 
 The online voices send the text to Microsoft's speech service; they are used only when picked.
 Piper voices live in ./voices (or $PIPER_VOICES):
@@ -29,7 +31,8 @@ VOICE_DIR = os.environ.get("PIPER_VOICES", os.path.join(HERE, "voices"))
 PIPER = {"ru": os.environ.get("PIPER_VOICE_RU", "ru_RU-irina-medium"),
          "en": os.environ.get("PIPER_VOICE_EN", "en_US-lessac-medium")}
 EDGE = {"svetlana": {"ru": "ru-RU-SvetlanaNeural", "en": "en-US-AvaMultilingualNeural"},
-        "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"}}
+        "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"},
+        "madhur": {"ru": "hi-IN-MadhurNeural", "en": "hi-IN-MadhurNeural"}}
 _loaded = {}
 
 _TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
@@ -49,6 +52,35 @@ def translit(text: str) -> str:
             out.append(r.capitalize() if c.isupper() and r else r)
         return "".join(out)
     return re.sub(r"\w+", lambda m: word(m.group()), text)
+
+
+# Russian -> Devanagari, read by a Hindi voice
+C = {"б":"ब","в":"व","г":"ग","д":"द","ж":"झ","з":"ज़","й":"य","к":"क","л":"ल","м":"म","н":"न","п":"प","р":"र",
+     "с":"स","т":"त","ф":"फ़","х":"ख़","ц":"त्स","ч":"च","ш":"श","щ":"श्च"}
+V = {"а":("अ",""),"е":("ए","े"),"ё":("यो","्यो"),"и":("इ","ि"),"о":("ओ","ो"),"у":("उ","ु"),"ы":("इ","ि"),
+     "э":("ए","े"),"ю":("यु","्यु"),"я":("या","्या")}
+VIRAMA = "्"
+def word(w):
+    w = w.lower().replace("ь", "").replace("ъ", "")
+    out, prev_cons = [], False
+    for i, ch in enumerate(w):
+        if ch in C:
+            if prev_cons: out.append(VIRAMA)
+            out.append(C[ch]); prev_cons = True
+        elif ch in V:
+            indep, sign = V[ch]
+            if prev_cons:
+                if ch == "а": pass                 # inherent vowel
+                else: out.append(sign)
+                if ch == "а" and i == len(w) - 1: out.append("ा")   # keep a final "а" audible
+            else: out.append(indep)
+            prev_cons = False
+        else:
+            if prev_cons and ch.isalpha(): out.append(VIRAMA)
+            out.append(ch); prev_cons = False
+    return "".join(out)
+def devanagari(text):
+    return re.sub(r"[а-яё]+", lambda m: word(m.group()), text, flags=re.I)
 
 
 def lang_of(text: str) -> str:
@@ -72,6 +104,8 @@ def edge(text: str, base: str, voice: str) -> tuple[str, str]:
     lang = lang_of(text)
     if voice == "indian" and lang == "ru":
         text = translit(text)
+    elif voice == "madhur" and lang == "ru":
+        text = devanagari(text)
     path = base + ".mp3"
     asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE[voice][lang]).save(path), timeout=30))
     if os.path.getsize(path) < 1000:

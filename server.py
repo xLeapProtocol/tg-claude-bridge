@@ -1359,7 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(501, "text-to-speech not installed")
         t0 = time.time()
         voice = str(data.get("voice") or "irina")
-        if voice not in ("irina", "svetlana", "indian"):
+        if voice not in ("irina", "svetlana", "indian", "madhur"):
             voice = "irina"
         res = SPEAKER.run(text, voice)
         if res is None:

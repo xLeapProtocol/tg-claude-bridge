@@ -58,7 +58,8 @@ const RU = {
   "Listening… just talk": "Говорите — я слушаю", "Listening…": "Слушаю…", "Claude is working…": "Claude работает…",
   "Muted": "Микрофон выключен", "Reading aloud is not supported here": "Озвучка не поддерживается в этом Telegram",
   "Read aloud: on": "Озвучка включена", "Read aloud: off": "Озвучка выключена",
-  "Voice": "Голос", "Irina": "Ирина", "Svetlana": "Светлана", "Prabhat (Indian)": "Прабхат (индус)",
+  "Voice": "Голос", "Irina": "Ирина", "Svetlana": "Светлана", "Prabhat (Indian)": "Прабхат (индус)", "Madhur (Indian)": "Мадхур (индус)",
+  "strong Indian accent · via Microsoft": "сильный индийский акцент · через Microsoft", "light Indian accent · via Microsoft": "лёгкий индийский акцент · через Microsoft",
   "offline, on your PC": "офлайн, на ПК", "natural · via Microsoft": "натуральный · через Microsoft",
   "Indian accent · via Microsoft": "индийский акцент · через Microsoft", "Hi! This is how I will sound.": "Привет! Вот так я буду звучать.",
   "Audio": "Звук", "Microphone": "Микрофон", "Sound output": "Вывод звука", "System default": "Системный",
@@ -1110,7 +1111,8 @@ async function devicePicker() {
   box.append(el("div", "pk-h", esc(tr("Voice"))));
   for (const [id, name, sub] of [["irina", tr("Irina"), tr("offline, on your PC")],
                                  ["svetlana", tr("Svetlana"), tr("natural · via Microsoft")],
-                                 ["indian", tr("Prabhat (Indian)"), tr("Indian accent · via Microsoft")]]) {
+                                 ["madhur", tr("Madhur (Indian)"), tr("strong Indian accent · via Microsoft")],
+                                 ["indian", tr("Prabhat (Indian)"), tr("light Indian accent · via Microsoft")]]) {
     const b = el("button", "pk" + (id === curVoice ? " on" : ""), `<span>${esc(name)} <small>${esc(sub)}</small></span>${id === curVoice ? "<b>✓</b>" : ""}`);
     b.onclick = () => {
       haptic("sel"); localStorage.setItem("ttsVoice", id); box.hidden = true;
