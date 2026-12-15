@@ -33,6 +33,8 @@ PIPER = {"ru": os.environ.get("PIPER_VOICE_RU", "ru_RU-irina-medium"),
 EDGE = {"svetlana": {"ru": "ru-RU-SvetlanaNeural", "en": "en-US-AvaMultilingualNeural"},
         "indian": {"ru": "en-IN-PrabhatNeural", "en": "en-IN-PrabhatNeural"},
         "madhur": {"ru": "hi-IN-MadhurNeural", "en": "hi-IN-MadhurNeural"}}
+# Voice tweaks: the Indian voice is pitched up (high male voice); override with MADHUR_PITCH, e.g. "+15Hz"
+PROSODY = {"madhur": {"pitch": os.environ.get("MADHUR_PITCH", "+30Hz"), "rate": "+5%"}}
 _loaded = {}
 
 _TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
@@ -107,7 +109,7 @@ def edge(text: str, base: str, voice: str) -> tuple[str, str]:
     elif voice == "madhur" and lang == "ru":
         text = devanagari(text)
     path = base + ".mp3"
-    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE[voice][lang]).save(path), timeout=30))
+    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE[voice][lang], **PROSODY.get(voice, {})).save(path), timeout=30))
     if os.path.getsize(path) < 1000:
         raise RuntimeError("empty audio from edge-tts")
     return path, "audio/mpeg"
